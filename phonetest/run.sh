@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Starts a virtual phone and runs the tests on it. Usage: phonetest/run.sh <api> <wcmp.apk> <phonetest.apk> <output folder>
+set -uo pipefail
+API=$1; WCMP_APK=$2; TEST_APK=$3; OUT=$4
+TEST=com.numan.wcmp.phonetest
+mkdir -p "$OUT"
+BIN="$ANDROID_HOME/cmdline-tools/latest/bin"
+export PATH="$BIN:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+IMAGE="system-images;android-$API;google_apis;x86_64"
+
+yes | sdkmanager --install "$IMAGE" emulator platform-tools > "$OUT/sdk.log" 2>&1
+echo no | avdmanager create avd --force --name phone --package "$IMAGE" --device pixel_5 >> "$OUT/sdk.log" 2>&1
+emulator -avd phone -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim \
+  -camera-front emulated -camera-back emulated -memory 4096 > "$OUT/emulator.log" 2>&1 &
+
+wait_for_phone() {
+  timeout 300 adb wait-for-device || return 1
+  for _ in $(seq 1 150); do
+    [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
+    sleep 2
+  done
+  # Android goes on settling for a while after it says that it is ready
+  adb shell 'while ! pm path android > /dev/null 2>&1; do sleep 1; done'
+  sleep 20
+}
+
+run() { # name, test class
+  echo "== $1"
+  timeout 1500 adb shell am instrument -w -e class "$TEST.$2" "$TEST/androidx.test.runner.AndroidJUnitRunner" > "$OUT/$1.txt" 2>&1
+  tail -n 4 "$OUT/$1.txt"
+}
+
+if ! wait_for_phone; then echo "The virtual phone did not start"; tail -20 "$OUT/emulator.log"; exit 2; fi
+adb shell getprop ro.build.version.release
+for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
+  adb shell settings put global $scale 0
+done
+adb shell settings put system screen_off_timeout 1800000
+adb shell settings put secure immersive_mode_confirmations confirmed
+adb shell locksettings set-pin 1234
+adb install -g "$TEST_APK" && adb install "$WCMP_APK" || exit 3
+adb logcat -G 16M; adb logcat -c
+
+run 1-first-use FirstUseTest
+run 2-lock LockTest
+run 3-force-stop StopTest
+adb logcat -d > "$OUT/logcat-1.txt"
+
+echo "== restart"
+adb reboot; sleep 5; wait_for_phone; adb logcat -G 16M
+run 4-after-restart AfterRestartTest
+
+echo "== update"
+adb install -r "$WCMP_APK"; sleep 5
+run 5-after-update AfterRestartTest
+adb logcat -d > "$OUT/logcat-2.txt"
+adb emu kill > /dev/null 2>&1
+
+python3 "$(dirname "$0")/report.py" "$API" "$OUT"

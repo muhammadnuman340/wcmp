@@ -1,0 +1,231 @@
+package com.numan.wcmp.phonetest
+
+import android.os.SystemClock
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.uiautomator.By
+import com.numan.wcmp.phonetest.Phone.asksForPin
+import com.numan.wcmp.phonetest.Phone.back
+import com.numan.wcmp.phonetest.Phone.closePin
+import com.numan.wcmp.phonetest.Phone.device
+import com.numan.wcmp.phonetest.Phone.enterPin
+import com.numan.wcmp.phonetest.Phone.fact
+import com.numan.wcmp.phonetest.Phone.find
+import com.numan.wcmp.phonetest.Phone.front
+import com.numan.wcmp.phonetest.Phone.home
+import com.numan.wcmp.phonetest.Phone.openActivityTab
+import com.numan.wcmp.phonetest.Phone.openNotes
+import com.numan.wcmp.phonetest.Phone.screenOff
+import com.numan.wcmp.phonetest.Phone.sees
+import com.numan.wcmp.phonetest.Phone.seesSecret
+import com.numan.wcmp.phonetest.Phone.setUpWcmp
+import com.numan.wcmp.phonetest.Phone.tap
+import com.numan.wcmp.phonetest.Phone.text
+import com.numan.wcmp.phonetest.Phone.textWith
+import com.numan.wcmp.phonetest.Phone.waitForLock
+import com.numan.wcmp.phonetest.Phone.waitUntil
+import com.numan.wcmp.phonetest.Phone.wakeAndUnlock
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Trying to get past the lock, and what WCMP writes down about it. */
+@RunWith(AndroidJUnit4::class)
+class LockTest {
+
+    @get:Rule
+    val phone = PhoneRule()
+
+    @Before
+    fun setUp() = setUpWcmp()
+
+    private fun assertStaysHidden(what: String) {
+        waitForLock()
+        repeat(10) {
+            assertFalse("The notes can be read after $what", seesSecret)
+            SystemClock.sleep(200)
+        }
+    }
+
+    private fun unlockNotes() {
+        openNotes()
+        waitForLock()
+        enterPin()
+        waitUntil("the notes opening after the PIN") { seesSecret }
+    }
+
+    @Test
+    fun theRightPinOpensTheApp() {
+        unlockNotes()
+        SystemClock.sleep(2000)
+        assertTrue("The app was covered again right after unlocking", seesSecret)
+    }
+
+    @Test
+    fun itLocksAgainAfterLeaving() {
+        unlockNotes()
+        home()
+        SystemClock.sleep(500)
+        openNotes()
+        assertStaysHidden("leaving and coming back")
+    }
+
+    @Test
+    fun itLocksAgainWhenTheScreenTurnsOff() {
+        unlockNotes()
+        screenOff()
+        wakeAndUnlock()
+        assertStaysHidden("the screen was off")
+    }
+
+    @Test
+    fun aWrongPinDoesNotOpenIt() {
+        openNotes()
+        waitForLock()
+        enterPin("9999")
+        SystemClock.sleep(1500)
+        assertFalse(seesSecret)
+        assertTrue("Neither the PIN nor the lock is there", asksForPin(3) || sees(text("Unlock"), 1))
+    }
+
+    @Test
+    fun pressingBackNeverShowsTheApp() {
+        openNotes()
+        waitForLock()
+        repeat(4) {
+            back()
+            assertFalse("The notes can be read after going back", seesSecret)
+        }
+        waitUntil("the phone's home screen", 10) { "launcher" in front().lowercase() }
+    }
+
+    @Test
+    fun switchingAppsDoesNotShowIt() {
+        openNotes()
+        waitForLock()
+        home()
+        openNotes()
+        assertStaysHidden("pressing Home and coming back")
+        home()
+        device.pressRecentApps()
+        device.waitForIdle(2000)
+        // Android opens the app before last when the button is pressed again
+        device.pressRecentApps()
+        SystemClock.sleep(2500)
+        assertFalse("The notes can be read from the list of recent apps", seesSecret && "NotesActivity" in front())
+    }
+
+    /** The heart of WCMP: someone gives up, and there is a photo. */
+    @Test
+    fun givingUpLeavesAnEntryWithAPhoto() {
+        openNotes()
+        waitForLock()
+        closePin()
+        tap(text("Go back"))
+        val saidSo = sees(text("Taking a photo"), 4)
+        waitUntil("the phone's home screen", 12) { "launcher" in front().lowercase() }
+        assertFalse(seesSecret)
+        fact("\"Taking a photo\" was on the lock screen: $saidSo")
+
+        val reason = openNewestTry("Left Secret notes without unlocking it")
+        assertTrue("There is no photo. WCMP says: $reason", reason == null)
+    }
+
+    @Test
+    fun pressingHomeStraightAwayStillLeavesAnEntry() {
+        openNotes()
+        waitForLock()
+        closePin()
+        tap(text("Go back"))
+        device.pressHome()
+        SystemClock.sleep(6000)
+        val reason = openNewestTry("Left Secret notes without unlocking it")
+        fact("Home pressed during the photo: ${reason ?: "there is a photo"}")
+        assertTrue("No photo and no reason", reason != "none given")
+        openNotes()
+        assertStaysHidden("Home was pressed during the photo")
+    }
+
+    /** @return null when it has a photo, or else what WCMP says about it. */
+    private fun openNewestTry(title: String): String? {
+        openActivityTab()
+        // Newest first
+        find(text(title))
+        device.findObjects(text(title)).minByOrNull { it.visibleBounds.top }!!.click()
+        find(text("When"))
+        if (sees(By.desc("Front camera photo from this try"), 4) || sees(text("Encrypted on this phone"), 1)) return null
+        val said = Phone.screenText().lines().firstOrNull { "photo" in it.lowercase() || "camera" in it.lowercase() }
+        return said ?: "none given"
+    }
+
+    @Test
+    fun wcmpItselfIsLockedAfterAWhile() {
+        Phone.openWcmp()
+        screenOff()
+        wakeAndUnlock()
+        Phone.shell("am start -W -n ${Phone.WCMP}/.MainActivity")
+        assertTrue("WCMP opened without asking", asksForPin(8) || sees(text("Unlock"), 1))
+        assertFalse(sees(text("Tries")))
+    }
+
+    @Test
+    fun turningTheAccessOffAndOnIsRecorded() {
+        Phone.setAccess(false)
+        openNotes()
+        fact("With the access off the notes open freely: ${sees(text(NotesActivity.SECRET), 5)}")
+        home()
+        Phone.setAccess(true)
+        openNotes()
+        assertStaysHidden("the access came back")
+        openActivityTab()
+        tap(text("Your apps weren't locked"))
+        find(textWith("access was turned off in Android settings"))
+        assertFalse("The gap did not end", sees(text("Still not locked"), 1))
+    }
+
+    @Test
+    fun watchMyPhoneReportsWhatWasOpened() {
+        Phone.openTab("Home")
+        Phone.scrollTo(text("Watch my phone")).click()
+        find(textWith("Watching since"))
+        screenOff()
+        wakeAndUnlock()
+        Phone.shell("am start -W -a android.settings.SETTINGS")
+        SystemClock.sleep(2500)
+        openNotes()
+        waitForLock()
+        home()
+        Phone.openTab("Home")
+        Phone.scrollTo(text("Stop watching")).click()
+        find(text("While you were away"))
+        val report = Phone.screenText()
+        fact("Report: " + report.lines().filter { "opened" in it || "locked" in it || "unlocked" in it })
+        assertTrue("The unlock is missing\n$report", "Phone unlocked" in report)
+        assertTrue("Settings is missing\n$report", "Settings opened" in report)
+        assertTrue("The locked app is missing\n$report", "Secret notes stayed locked" in report)
+    }
+
+    @Test
+    fun aNotificationTellsAboutATry() {
+        Phone.openTab("Settings")
+        Phone.scrollTo(text("New tries")).click()
+        val allow = By.res(java.util.regex.Pattern.compile(".*:id/permission_allow_button"))
+        if (sees(allow, 4)) tap(allow)
+        openNotes()
+        waitForLock()
+        closePin()
+        tap(text("Go back"))
+        waitUntil("the phone's home screen", 12) { "launcher" in front().lowercase() }
+        device.openNotification()
+        val notification = textWith("to open")
+        find(notification)
+        tap(notification)
+        SystemClock.sleep(1500)
+        assertTrue("It opened WCMP without the PIN", asksForPin(8) || sees(text("Unlock")) || sees(text("Tries")))
+        openActivityTab()
+        Phone.openTab("Settings")
+        Phone.scrollTo(text("New tries")).click()
+    }
+}

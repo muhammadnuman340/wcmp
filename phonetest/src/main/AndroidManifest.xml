@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Tests itself, so that WCMP can be stopped, updated and restarted while the tests go on -->
+    <instrumentation
+        android:name="androidx.test.runner.AndroidJUnitRunner"
+        android:targetPackage="com.numan.wcmp.phonetest" />
+
+    <application
+        android:label="Secret notes"
+        android:theme="@android:style/Theme.DeviceDefault.Light">
+        <uses-library android:name="android.test.runner" android:required="false" />
+
+        <!-- The app that gets locked. In its own process, as any other app would be -->
+        <activity
+            android:name=".NotesActivity"
+            android:exported="true"
+            android:process=":notes">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

@@ -1,0 +1,67 @@
+# Uses WCMP on virtual phones. Only runs on this branch, or by hand.
+name: Virtual phone
+on:
+  push:
+    branches: [test/virtual-phone]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: virtual-phone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Build the release version with a key that is thrown away
+        run: |
+          export KEYSTORE_PATH="$RUNNER_TEMP/throwaway.jks" KEYSTORE_PASSWORD=throwaway KEY_ALIAS=test KEY_PASSWORD=throwaway
+          keytool -genkeypair -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" \
+            -keyalg RSA -keysize 2048 -validity 30 -dname "CN=WCMP virtual phone test"
+          sh gradlew :app:assembleRelease :phonetest:assembleDebug --no-daemon -q
+          mkdir apks
+          cp app/build/outputs/apk/release/app-release.apk apks/wcmp.apk
+          cp phonetest/build/outputs/apk/debug/phonetest-debug.apk apks/phonetest.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apks
+          path: apks
+          retention-days: 3
+
+  phone:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 34, 36]
+    name: Android API ${{ matrix.api }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: apks
+          path: apks
+      - name: Let the virtual phone use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test
+        run: bash phonetest/run.sh ${{ matrix.api }} apks/wcmp.apk apks/phonetest.apk out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ matrix.api }}
+          path: out
+          retention-days: 7

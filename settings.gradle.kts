@@ -18,3 +18,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "WCMP"
 include(":app")
+include(":phonetest")
