@@ -49,6 +49,9 @@ class AppLockActivity : FragmentActivity() {
     /** When this screen was last hidden, until it is back. What was going on then belongs to an earlier visit. */
     private var hiddenAt: Long? = null
 
+    /** When the locked app was opened. */
+    private var openedAt = 0L
+
     /** When the phone's question last opened. */
     private var askedAt = 0L
 
@@ -147,6 +150,7 @@ class AppLockActivity : FragmentActivity() {
 
     private fun readTarget(intent: Intent): Boolean {
         val packageName = intent.getStringExtra(EXTRA_PACKAGE_NAME) ?: return false
+        if (packageName != lockedPackage || hiddenAt != null) openedAt = SystemClock.elapsedRealtime()
         lockedPackage = packageName
         lockedName = intent.getStringExtra(EXTRA_APPLICATION_NAME) ?: packageName
         return true
@@ -163,6 +167,11 @@ class AppLockActivity : FragmentActivity() {
                 withResumed {}
                 delay(200)
                 mayGetOldAnswer = false
+            }
+            if (DeviceAuth.asksOnItsOwnScreen(this@AppLockActivity)) {
+                // The locked app still has to draw its first window, which brings this screen back over
+                // the phone's PIN screen. That one stays behind, and would ask for the PIN a second time
+                delay(openedAt + APP_DRAWS_MILLIS - SystemClock.elapsedRealtime())
             }
             val result = AndroidWcmpAuthenticator(
                 activity = this@AppLockActivity,
@@ -234,6 +243,7 @@ class AppLockActivity : FragmentActivity() {
 
     companion object {
         private const val JUST_ASKED_MILLIS = 2_000L
+        private const val APP_DRAWS_MILLIS = 1_500L
         const val EXTRA_PACKAGE_NAME = "EXTRA_PACKAGE_NAME"
         const val EXTRA_APPLICATION_NAME = "EXTRA_APPLICATION_NAME"
     }

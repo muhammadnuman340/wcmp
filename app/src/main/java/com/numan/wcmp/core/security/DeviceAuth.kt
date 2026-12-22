@@ -26,6 +26,13 @@ object DeviceAuth {
         BiometricManager.from(context).canAuthenticate(allowedAuthenticators) ==
             BiometricManager.BIOMETRIC_SUCCESS
 
+    /**
+     * Android 10 without a fingerprint or face asks on a full screen of its own. Everything else shows
+     * the question on top of the screen that asks.
+     */
+    fun asksOnItsOwnScreen(context: Context): Boolean = Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q &&
+        BiometricManager.from(context).canAuthenticate(BIOMETRIC_WEAK) != BiometricManager.BIOMETRIC_SUCCESS
+
     /** True when the phone has a PIN, pattern or password. */
     fun hasScreenLock(context: Context): Boolean =
         context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
