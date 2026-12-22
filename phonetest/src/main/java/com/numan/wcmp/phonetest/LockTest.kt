@@ -198,8 +198,11 @@ class LockTest {
         Phone.openTab("Apps")
         Phone.searchApps("Settings")
         // The row, not the search field above it or the tab below it
-        val rows = device.findObjects(text("Settings")).filter { it.className != "android.widget.EditText" }
-        rows.minByOrNull { it.visibleBounds.top }!!.click()
+        fun row() = device.findObjects(text("Settings"))
+            .filter { it.className != "android.widget.EditText" && it.visibleBounds.top < device.displayHeight * 7 / 10 }
+            .minByOrNull { it.visibleBounds.top }
+        waitUntil("Settings in the list") { row() != null }
+        row()!!.click()
         find(text(if (on) "Locked (2)" else "Locked (1)"))
         back()
         home()

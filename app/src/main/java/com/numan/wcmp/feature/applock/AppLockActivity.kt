@@ -49,10 +49,8 @@ class AppLockActivity : FragmentActivity() {
     /** When this screen was last hidden, until it is back. What was going on then belongs to an earlier visit. */
     private var hiddenAt: Long? = null
 
+    /** When the phone's question last opened. */
     private var askedAt = 0L
-
-    /** This screen came back over the phone's own PIN screen, which ends that question. */
-    private var hasCoveredPin = false
 
     /** The answer to a question that was called off can still be on its way. */
     private var mayGetOldAnswer = false
@@ -97,13 +95,14 @@ class AppLockActivity : FragmentActivity() {
         setIntent(intent)
         val previous = lockedPackage
         if (!readTarget(intent)) return
-        val hiddenAt = hiddenAt
-        if (hiddenAt == null && lockedPackage == previous) return
-
-        if (lockedPackage == previous && authJob?.isActive == true && isPinScreenJustOpened()) {
-            hasCoveredPin = true
+        val isSameApp = lockedPackage == previous
+        if (isSameApp && authJob?.isActive == true && hasJustCoveredPin()) {
+            startOver()
+            askToUnlock()
             return
         }
+        val hiddenAt = hiddenAt
+        if (hiddenAt == null && isSameApp) return
 
         // They left while they were being asked, and nobody has written that down yet
         if (hiddenAt != null && authJob?.isActive == true) {
@@ -117,7 +116,7 @@ class AppLockActivity : FragmentActivity() {
      * brings this screen back over that one, which nobody asked for. Going home and opening the
      * app again takes a person longer. Newer phones show the question on top of this screen.
      */
-    private fun isPinScreenJustOpened() = Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q &&
+    private fun hasJustCoveredPin() = Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q &&
         SystemClock.elapsedRealtime() - askedAt < JUST_ASKED_MILLIS
 
     /** Nothing from an earlier visit may open the app, or send someone away. */
@@ -157,6 +156,7 @@ class AppLockActivity : FragmentActivity() {
         if (authJob?.isActive == true || leaving?.isActive == true) return
         val target = lockedPackage
         prompt = LockPrompt.WAITING
+        askedAt = 0
         authJob = lifecycleScope.launch {
             if (mayGetOldAnswer) {
                 // It goes to whichever question is open, so let it pass before asking a new one
@@ -164,16 +164,12 @@ class AppLockActivity : FragmentActivity() {
                 delay(200)
                 mayGetOldAnswer = false
             }
-            var result: AuthenticationResult
-            do {
-                hasCoveredPin = false
-                askedAt = SystemClock.elapsedRealtime()
-                result = AndroidWcmpAuthenticator(
-                    activity = this@AppLockActivity,
-                    title = getString(R.string.unlock_app, lockedName),
-                    subtitle = getString(R.string.unlock_subtitle)
-                ).authenticate()
-            } while (result == AuthenticationResult.CANCELLED && hasCoveredPin)
+            val result = AndroidWcmpAuthenticator(
+                activity = this@AppLockActivity,
+                title = getString(R.string.unlock_app, lockedName),
+                subtitle = getString(R.string.unlock_subtitle),
+                onAsked = { askedAt = SystemClock.elapsedRealtime() }
+            ).authenticate()
 
             // The phone going to sleep also ends the check, but nobody walked away
             if (result == AuthenticationResult.CANCELLED && !isScreenOn()) return@launch
