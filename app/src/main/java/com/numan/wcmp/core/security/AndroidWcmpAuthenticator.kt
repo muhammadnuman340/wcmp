@@ -10,6 +10,7 @@ import com.numan.wcmp.domain.protection.AuthenticationResult
 import com.numan.wcmp.domain.protection.WcmpAuthenticator
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 
@@ -28,12 +29,12 @@ class AndroidWcmpAuthenticator(
 
     /**
      * Asks again when the phone closed the question itself. Android 14 does that when it opens while
-     * the screens are still changing places, and says that the user cancelled it.
+     * the screens are still changing places, and says that the user cancelled it. Waiting for the
+     * screen to be in front mostly prevents that.
      */
     override suspend fun authenticate(): AuthenticationResult {
         repeat(MAX_SELF_CLOSED) {
-            // The phone ignores the request, without telling us, unless this screen is in front
-            activity.lifecycle.withResumed {}
+            awaitInFront()
             val askedAt = SystemClock.elapsedRealtime()
             val result = ask()
             val isTooFast = SystemClock.elapsedRealtime() - askedAt < FASTEST_PERSON_MILLIS
@@ -42,8 +43,17 @@ class AndroidWcmpAuthenticator(
             delay(SCREEN_GOES_MILLIS)
             if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return result
         }
-        activity.lifecycle.withResumed {}
+        awaitInFront()
         return ask()
+    }
+
+    /** The phone ignores the request, without telling us, unless this screen is in front. */
+    private suspend fun awaitInFront() {
+        activity.lifecycle.withResumed {}
+        // Being resumed comes first, and having the focus only once the phone is done switching
+        withTimeoutOrNull(MAX_FOCUS_MILLIS) {
+            while (!activity.hasWindowFocus()) delay(30)
+        }
     }
 
     private suspend fun ask(): AuthenticationResult =
@@ -111,5 +121,8 @@ class AndroidWcmpAuthenticator(
         /** Seeing the question, deciding, and closing it takes a person longer than this. */
         const val FASTEST_PERSON_MILLIS = 700L
         const val SCREEN_GOES_MILLIS = 300L
+
+        /** Something else can have the focus for good, such as the notification shade. */
+        const val MAX_FOCUS_MILLIS = 1_500L
     }
 }

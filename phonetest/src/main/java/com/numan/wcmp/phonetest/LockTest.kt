@@ -115,8 +115,17 @@ class LockTest {
     fun givingUpLeavesAnEntryWithAPhoto() {
         openNotes()
         waitForLock()
-        giveUp()
-        val saidSo = sees(text("Taking a photo"), 4)
+        asksForPin(5)
+        val end = SystemClock.elapsedRealtime() + 5_000
+        var saidSo = false
+        var nextBack = 0L
+        while (!saidSo && SystemClock.elapsedRealtime() < end) {
+            if (SystemClock.elapsedRealtime() > nextBack && asksForPin()) {
+                device.pressBack()
+                nextBack = SystemClock.elapsedRealtime() + 900
+            }
+            saidSo = sees(text("Taking a photo"))
+        }
         waitUntil("the phone's home screen", 12) { "launcher" in front().lowercase() }
         assertFalse(seesSecret)
         fact("\"Taking a photo\" was on the lock screen: $saidSo")
@@ -244,17 +253,28 @@ class LockTest {
         Phone.scrollTo(text("Watch my phone")).click()
         find(textWith("Watching since"))
         screenOff()
+        // Somebody else
         wakeAndUnlock()
         Phone.shell("am start -W -a android.settings.SETTINGS")
-        SystemClock.sleep(2500)
+        SystemClock.sleep(3000)
+        fact("Opened while watching: ${front()}")
         openNotes()
         waitForLock()
         home()
+        screenOff()
+        // The owner is back. Their own unlock is left out of the report
+        wakeAndUnlock()
         Phone.openTab("Home")
         Phone.scrollTo(text("Stop")).click()
         find(text("While you were away"))
-        val report = Phone.screenText()
-        fact("Report: " + report.lines().filter { "opened" in it || "locked" in it || "unlocked" in it })
+        var report = Phone.screenText()
+        repeat(3) {
+            device.swipe(device.displayWidth / 2, device.displayHeight * 7 / 10, device.displayWidth / 2, device.displayHeight * 4 / 10, 20)
+            SystemClock.sleep(500)
+            report += "\n" + Phone.screenText()
+        }
+        report = report.lines().distinct().joinToString("\n")
+        fact("Report: " + report.lines().filter { "opened" in it || "locked" in it })
         assertTrue("The unlock is missing\n$report", "Phone unlocked" in report)
         assertTrue("Settings is missing\n$report", "Settings opened" in report)
         assertTrue("The locked app is missing\n$report", "Secret notes stayed locked" in report)
@@ -265,7 +285,7 @@ class LockTest {
         Phone.openTab("Settings")
         Phone.scrollTo(text("New tries")).click()
         val allow = By.res(java.util.regex.Pattern.compile(".*:id/permission_allow_button"))
-        if (sees(allow, 4)) tap(allow)
+        if (android.os.Build.VERSION.SDK_INT >= 33) tap(allow, 15)
         openNotes()
         waitForLock()
         giveUp()

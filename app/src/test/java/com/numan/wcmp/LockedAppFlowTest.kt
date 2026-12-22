@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
+import android.os.Build
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
@@ -473,6 +474,46 @@ class LockedAppFlowTest {
                 assertFalse(screen.isFinishing)
                 compose.onNodeWithText("Going back").assertDoesNotExist()
             }
+        }
+    }
+
+    /**
+     * Found on a virtual phone. Android 10 shows its PIN screen over ours, so ours coming back by
+     * itself straight away does not mean that someone left. On newer phones it does.
+     */
+    @Test
+    fun `coming back over Android 10's PIN screen is not a try, leaving and coming back is`() {
+        val security = WcmpRepositoryProvider.getSecurityRepository(context)
+        fun entries() = runBlocking { security.observeSecurityEvents().first() }.size
+
+        fun comeBackAt(sdk: Int) =
+            ActivityScenario.launch<AppLockActivity>(lockIntent("com.chat", "Messages")).use { scenario ->
+                waitFor("Messages is locked")
+                scenario.moveToState(Lifecycle.State.CREATED)
+                val realSdk = Build.VERSION.SDK_INT
+                scenario.onActivity {
+                    ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", sdk)
+                    try {
+                        InstrumentationRegistry.getInstrumentation()
+                            .callActivityOnNewIntent(it, lockIntent("com.chat", "Messages"))
+                    } finally {
+                        ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", realSdk)
+                    }
+                }
+                repeat(30) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    Thread.sleep(10)
+                }
+            }
+
+        val before = entries()
+        try {
+            comeBackAt(sdk = 29)
+            assertEquals(before, entries())
+            comeBackAt(sdk = 34)
+            waitOffScreen { entries() == before + 1 }
+        } finally {
+            runBlocking { security.deleteAllSecurityEvents() }
         }
     }
 

@@ -190,6 +190,7 @@ object Phone {
                 isKeyboardOpen -> back()
                 sees(text("Skip")) -> tap(text("Skip"))
                 // Left open by a test that failed
+                "permissioncontroller" in front() -> back()
                 sees(text("No thanks")) -> tap(text("No thanks"))
                 sees(text("Close")) -> tap(text("Close"))
                 sees(text("Settings")) && sees(text("Activity")) && sees(text("Home")) -> return

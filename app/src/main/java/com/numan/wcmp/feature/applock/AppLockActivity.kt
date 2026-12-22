@@ -1,8 +1,10 @@
 package com.numan.wcmp.feature.applock
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -46,6 +48,11 @@ class AppLockActivity : FragmentActivity() {
 
     /** When this screen was last hidden, until it is back. What was going on then belongs to an earlier visit. */
     private var hiddenAt: Long? = null
+
+    private var askedAt = 0L
+
+    /** This screen came back over the phone's own PIN screen, which ends that question. */
+    private var hasCoveredPin = false
 
     /** The answer to a question that was called off can still be on its way. */
     private var mayGetOldAnswer = false
@@ -93,12 +100,25 @@ class AppLockActivity : FragmentActivity() {
         val hiddenAt = hiddenAt
         if (hiddenAt == null && lockedPackage == previous) return
 
+        if (lockedPackage == previous && authJob?.isActive == true && isPinScreenJustOpened()) {
+            hasCoveredPin = true
+            return
+        }
+
         // They left while they were being asked, and nobody has written that down yet
         if (hiddenAt != null && authJob?.isActive == true) {
             WcmpRepositoryProvider.getAppLockController(applicationContext).onLeftUnseen(previous, hiddenAt)
         }
         startOver()
     }
+
+    /**
+     * Android 10 asks for the PIN on a screen of its own. An app that draws its first window late
+     * brings this screen back over that one, which nobody asked for. Going home and opening the
+     * app again takes a person longer. Newer phones show the question on top of this screen.
+     */
+    private fun isPinScreenJustOpened() = Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q &&
+        SystemClock.elapsedRealtime() - askedAt < JUST_ASKED_MILLIS
 
     /** Nothing from an earlier visit may open the app, or send someone away. */
     private fun startOver() {
@@ -144,11 +164,16 @@ class AppLockActivity : FragmentActivity() {
                 delay(200)
                 mayGetOldAnswer = false
             }
-            val result = AndroidWcmpAuthenticator(
-                activity = this@AppLockActivity,
-                title = getString(R.string.unlock_app, lockedName),
-                subtitle = getString(R.string.unlock_subtitle)
-            ).authenticate()
+            var result: AuthenticationResult
+            do {
+                hasCoveredPin = false
+                askedAt = SystemClock.elapsedRealtime()
+                result = AndroidWcmpAuthenticator(
+                    activity = this@AppLockActivity,
+                    title = getString(R.string.unlock_app, lockedName),
+                    subtitle = getString(R.string.unlock_subtitle)
+                ).authenticate()
+            } while (result == AuthenticationResult.CANCELLED && hasCoveredPin)
 
             // The phone going to sleep also ends the check, but nobody walked away
             if (result == AuthenticationResult.CANCELLED && !isScreenOn()) return@launch
@@ -212,6 +237,7 @@ class AppLockActivity : FragmentActivity() {
     }
 
     companion object {
+        private const val JUST_ASKED_MILLIS = 2_000L
         const val EXTRA_PACKAGE_NAME = "EXTRA_PACKAGE_NAME"
         const val EXTRA_APPLICATION_NAME = "EXTRA_APPLICATION_NAME"
     }
