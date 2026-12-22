@@ -187,6 +187,8 @@ class LockTest {
 
     private fun lockSettings(on: Boolean) {
         Phone.openTab("Apps")
+        // The search is still there from the last time
+        if (sees(By.desc("Clear search"), 1)) tap(By.desc("Clear search"))
         tap(textWith("Search apps"), 3)
         Phone.shell("input text Settings")
         SystemClock.sleep(800)
@@ -205,8 +207,8 @@ class LockTest {
         // Newest first
         find(text(title))
         device.findObjects(text(title)).minByOrNull { it.visibleBounds.top }!!.click()
-        find(text("When"))
-        if (sees(By.desc("Front camera photo from this try"), 4) || sees(text("Encrypted on this phone"), 1)) return null
+        find(By.desc("Back"))
+        if (sees(By.desc("Front camera photo from this try"), 5)) return null
         val said = Phone.screenText().lines().firstOrNull { "photo" in it.lowercase() || "camera" in it.lowercase() }
         return said ?: "none given"
     }

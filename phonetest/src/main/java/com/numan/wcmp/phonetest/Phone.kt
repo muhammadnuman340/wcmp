@@ -1,5 +1,6 @@
 package com.numan.wcmp.phonetest
 
+import android.app.KeyguardManager
 import android.app.UiAutomation
 import android.os.Build
 import android.os.SystemClock
@@ -26,6 +27,8 @@ object Phone {
     val device: UiDevice by lazy {
         // Without this, reading the screen switches every accessibility service off, WCMP's included
         Configurator.getInstance().uiAutomationFlags = UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
+        // Asking what is on the screen should not wait for it to be quiet, or short moments are missed
+        Configurator.getInstance().waitForIdleTimeout = 300
         UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
     }
 
@@ -87,7 +90,7 @@ object Phone {
             val isBar = words.isEmpty() || Regex("status_bar|clock|wifi|mobile|battery|notification|back|recent_apps|home").containsMatchIn(id)
             if ("inputmethod" in it.value) return@mapNotNull null
             if ("systemui" in it.value && isBar || words.isEmpty() && id.isEmpty()) null
-            else "${attribute(it.value, "package").substringAfterLast('.')} [$id] ${words.take(90)}"
+            else "${attribute(it.value, "package").substringAfterLast('.')} [$id] ${words.take(700)}"
         }.distinct().take(60).joinToString("\n")
     }
 
@@ -152,10 +155,8 @@ object Phone {
         if (isPhoneLocked()) fail("The phone did not unlock")
     }
 
-    private fun isPhoneLocked(): Boolean {
-        val policy = shell("dumpsys window policy") + shell("dumpsys activity activities")
-        return Regex("(mKeyguardShowing|isKeyguardShowing|KeyguardShowing|showing)=true").containsMatchIn(policy)
-    }
+    private fun isPhoneLocked(): Boolean = InstrumentationRegistry.getInstrumentation().context
+        .getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
     // WCMP
 

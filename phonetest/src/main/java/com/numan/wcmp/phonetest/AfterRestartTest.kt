@@ -61,7 +61,6 @@ class AfterRestartTest {
         val photo = androidx.test.uiautomator.By.desc(java.util.regex.Pattern.compile(".*(Secret notes|Test photo).*"))
         if (!sees(photo, 5)) Phone.fail("There are no photos to open")
         tap(photo)
-        find(text("Encrypted on this phone"))
         assertTrue("The photo did not open", sees(androidx.test.uiautomator.By.desc("Front camera photo from this try"), 5))
         assertEquals(false, sees(Phone.textWith("isn't giving WCMP the key"), 1))
     }
@@ -73,6 +72,7 @@ class AfterRestartTest {
         device.waitForIdle(1000)
         if (sees(text("Problems"), 2)) {
             tap(text("Problems"))
+            find(text("Copy"))
             fact("WCMP noted errors:\n" + Phone.screenText())
         } else {
             fact("WCMP noted no errors")

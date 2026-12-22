@@ -1,10 +1,14 @@
 package com.numan.wcmp.core.security
 
+import android.os.SystemClock
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.withResumed
 import com.numan.wcmp.domain.protection.AuthenticationResult
 import com.numan.wcmp.domain.protection.WcmpAuthenticator
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
@@ -22,7 +26,27 @@ class AndroidWcmpAuthenticator(
     private val maxMisreads: Int = 2
 ) : WcmpAuthenticator {
 
-    override suspend fun authenticate(): AuthenticationResult =
+    /**
+     * Asks again when the phone closed the question itself. Android 14 does that when it opens while
+     * the screens are still changing places, and says that the user cancelled it.
+     */
+    override suspend fun authenticate(): AuthenticationResult {
+        repeat(MAX_SELF_CLOSED) {
+            // The phone ignores the request, without telling us, unless this screen is in front
+            activity.lifecycle.withResumed {}
+            val askedAt = SystemClock.elapsedRealtime()
+            val result = ask()
+            val isTooFast = SystemClock.elapsedRealtime() - askedAt < FASTEST_PERSON_MILLIS
+            if (result != AuthenticationResult.CANCELLED || !isTooFast) return result
+            // Pressing Home closes it too, but that also takes this screen away
+            delay(SCREEN_GOES_MILLIS)
+            if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return result
+        }
+        activity.lifecycle.withResumed {}
+        return ask()
+    }
+
+    private suspend fun ask(): AuthenticationResult =
         suspendCancellableCoroutine { continuation ->
             if (!DeviceAuth.isAvailable(activity)) {
                 continuation.resume(AuthenticationResult.UNAVAILABLE)
@@ -80,4 +104,12 @@ class AndroidWcmpAuthenticator(
             )
             continuation.invokeOnCancellation { prompt.cancelAuthentication() }
         }
+
+    private companion object {
+        const val MAX_SELF_CLOSED = 3
+
+        /** Seeing the question, deciding, and closing it takes a person longer than this. */
+        const val FASTEST_PERSON_MILLIS = 700L
+        const val SCREEN_GOES_MILLIS = 300L
+    }
 }

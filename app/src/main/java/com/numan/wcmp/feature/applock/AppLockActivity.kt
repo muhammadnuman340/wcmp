@@ -3,7 +3,6 @@ package com.numan.wcmp.feature.applock
 import android.content.Intent
 import android.os.Bundle
 import android.os.PowerManager
-import android.os.SystemClock
 import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -139,26 +138,17 @@ class AppLockActivity : FragmentActivity() {
         val target = lockedPackage
         prompt = LockPrompt.WAITING
         authJob = lifecycleScope.launch {
-            var result: AuthenticationResult
-            var tooFast = 0
-            do {
-                // The phone ignores the request, without telling us, unless this screen is in front
+            if (mayGetOldAnswer) {
+                // It goes to whichever question is open, so let it pass before asking a new one
                 withResumed {}
-                if (mayGetOldAnswer) {
-                    // It goes to whichever question is open, so let it pass before asking a new one
-                    delay(OLD_ANSWER_MILLIS)
-                    mayGetOldAnswer = false
-                }
-                val askedAt = SystemClock.elapsedRealtime()
-                result = AndroidWcmpAuthenticator(
-                    activity = this@AppLockActivity,
-                    title = getString(R.string.unlock_app, lockedName),
-                    subtitle = getString(R.string.unlock_subtitle)
-                ).authenticate()
-                // Nobody closes it this quickly, so that was the end of an earlier question
-                val isOldAnswer = result == AuthenticationResult.CANCELLED &&
-                    SystemClock.elapsedRealtime() - askedAt < OLD_ANSWER_MILLIS
-            } while (isOldAnswer && ++tooFast < 3)
+                delay(200)
+                mayGetOldAnswer = false
+            }
+            val result = AndroidWcmpAuthenticator(
+                activity = this@AppLockActivity,
+                title = getString(R.string.unlock_app, lockedName),
+                subtitle = getString(R.string.unlock_subtitle)
+            ).authenticate()
 
             // The phone going to sleep also ends the check, but nobody walked away
             if (result == AuthenticationResult.CANCELLED && !isScreenOn()) return@launch
@@ -222,7 +212,6 @@ class AppLockActivity : FragmentActivity() {
     }
 
     companion object {
-        private const val OLD_ANSWER_MILLIS = 200L
         const val EXTRA_PACKAGE_NAME = "EXTRA_PACKAGE_NAME"
         const val EXTRA_APPLICATION_NAME = "EXTRA_APPLICATION_NAME"
     }

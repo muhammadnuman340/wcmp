@@ -40,7 +40,7 @@ for line in report.splitlines():
     if len(chunk) + len(line) > 3500:
         chunks.append(chunk)
         chunk = ""
-    chunk += line[:400] + "\n"
+    chunk += line[:900] + "\n"
 chunks.append(chunk)
 for number, part in enumerate(chunks[:9], 1):
     body = part.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
