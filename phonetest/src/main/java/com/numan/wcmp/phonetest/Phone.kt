@@ -83,7 +83,9 @@ object Phone {
         return node.findAll(out.toString()).mapNotNull {
             val words = attribute(it.value, "text").ifEmpty { attribute(it.value, "content-desc") }
             val id = attribute(it.value, "resource-id").substringAfterLast('/')
-            if (words.isEmpty() && id.isEmpty()) null
+            // The status and navigation bars are always there
+            val isBar = words.isEmpty() || Regex("status_bar|clock|wifi|mobile|battery|notification|back|recent_apps|home").containsMatchIn(id)
+            if ("systemui" in it.value && isBar || words.isEmpty() && id.isEmpty()) null
             else "${attribute(it.value, "package").substringAfterLast('.')} [$id] ${words.take(90)}"
         }.distinct().take(60).joinToString("\n")
     }
@@ -183,6 +185,9 @@ object Phone {
             when {
                 asksForPin() -> enterPin()
                 sees(text("Skip")) -> tap(text("Skip"))
+                // Left open by a test that failed
+                sees(text("No thanks")) -> tap(text("No thanks"))
+                sees(text("Close")) -> tap(text("Close"))
                 sees(text("Settings")) && sees(text("Activity")) && sees(text("Home")) -> return
                 sees(text("Unlock")) -> tap(text("Unlock"))
             }

@@ -28,9 +28,20 @@ wait_for_phone() {
   sleep 20
 }
 
+# Until the PIN is entered after a restart, Android keeps every app's files locked
+unlock_phone() {
+  for _ in 1 2 3 4 5; do
+    adb shell input keyevent KEYCODE_WAKEUP; sleep 2
+    adb shell wm dismiss-keyguard; sleep 3
+    adb shell input text 1234; adb shell input keyevent KEYCODE_ENTER; sleep 6
+    adb shell dumpsys user | grep -q RUNNING_UNLOCKED && { echo "The phone is unlocked"; return 0; }
+  done
+  echo "The phone did not unlock after the restart"; adb shell dumpsys user | grep -i state | head -3
+}
+
 run() { # name, test class
   echo "== $1"
-  timeout 1500 adb shell am instrument -w -e class "$TEST.$2" "$TEST/androidx.test.runner.AndroidJUnitRunner" > "$OUT/$1.txt" 2>&1
+  timeout 900 adb shell am instrument -w -e class "$TEST.$2" "$TEST/androidx.test.runner.AndroidJUnitRunner" > "$OUT/$1.txt" 2>&1
   tail -n 4 "$OUT/$1.txt"
 }
 
@@ -52,6 +63,7 @@ adb logcat -d > "$OUT/logcat-1.txt"
 
 echo "== restart"
 adb reboot; sleep 5; wait_for_phone; adb logcat -G 16M
+unlock_phone
 run 4-after-restart AfterRestartTest
 
 echo "== update"

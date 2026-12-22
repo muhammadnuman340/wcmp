@@ -49,9 +49,12 @@ class FirstUseTest {
         openTab("Home")
         tap(text("Allow access"))
         // Google Play wants this before Android's own page
-        find(By.text(Pattern.compile(".*Accessibility.*", Pattern.DOTALL)))
+        find(text("Allow Accessibility access?"))
         device.pressBack()
-        device.waitForIdle(1000)
+        // Going back must not count as an answer
+        find(text("Allow Accessibility access?"))
+        tap(text("No thanks"))
+        find(text("Allow access"))
     }
 
     @Test
