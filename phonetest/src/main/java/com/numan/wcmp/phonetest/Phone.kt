@@ -63,12 +63,30 @@ object Phone {
         fail("Kept moving: $selector")
     }
 
-    /** Scrolls down until it is there. */
+    /** Android ignores taps on a permission question that has only just appeared. */
+    fun allowPermission() {
+        val allow = By.res(Pattern.compile(".*:id/permission_allow(_foreground_only)?_button"))
+        find(allow, 15)
+        waitUntil("the permission question closing", 15) {
+            SystemClock.sleep(700)
+            if (sees(allow)) runCatching { find(allow, 1).click() }
+            !sees(allow)
+        }
+    }
+
+    /** Scrolls until it is there: up first, because WCMP remembers where someone was, then down. */
     fun scrollTo(selector: BySelector): UiObject2 {
-        repeat(12) {
+        val x = device.displayWidth / 2
+        val high = device.displayHeight * 4 / 10
+        val low = device.displayHeight * 7 / 10
+        if (sees(selector, 1)) return find(selector)
+        repeat(6) {
+            device.swipe(x, high, x, low, 10)
+            device.waitForIdle(1000)
+        }
+        repeat(14) {
             if (sees(selector, 1)) return find(selector)
-            val x = device.displayWidth / 2
-            device.swipe(x, device.displayHeight * 7 / 10, x, device.displayHeight * 4 / 10, 30)
+            device.swipe(x, low, x, high, 30)
             device.waitForIdle(1000)
         }
         fail("Not found by scrolling: $selector")

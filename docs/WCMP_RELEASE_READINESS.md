@@ -37,7 +37,9 @@
 - **Logging**: Production source has been scrubbed of all `Log.d` and stack trace leakage.
 
 ## 6. Automated Test Results
-- **JVM Unit Tests**: 207 passed. They cover encryption, the photo key when the key store fails, gaps in protection, notifications, the lock and the ways around it, Watch my phone, the database upgrade from version 6, the app list, the activity log, the real screens, and a picture of every screen.
+- **JVM Unit Tests**: 215 passed. They cover encryption, the photo key when the key store fails, gaps in protection, notifications, the lock and the ways around it, Watch my phone, the database upgrade from version 6, the app list, the activity log, the real screens, and a picture of every screen.
+
+- **Virtual phones**: `.github/workflows/virtual-phone.yml` installs the release build on Android 10, 14 and 16 and uses it like a person would: 29 checks on each. They cover first use, locking and unlocking with the PIN, wrong PINs, Back, Home, switching apps, the screen turning off, photos, notifications, Watch my phone, locking Settings, turning the access off, a force stop, a restart and an update. See section 9.
 
 ## 7. Build Results
 - **Debug**: `assembleDebug` builds successfully.
@@ -48,34 +50,36 @@
 
 ## 9. Hardware Verification Status
 - **Physical Device**: NOT VERIFIED
-- **Emulator**: NOT VERIFIED
+- **Virtual phones**: VERIFIED on Android 10, 14 and 16 (Google images, PIN only, simulated camera).
+- **What they cannot show**: a real fingerprint or face, a real camera, and phone makers' own battery saving. The tests also switch the Accessibility access on with a command, not through Android's own page.
+- **Seen on them**: The first photo can fail with "The camera took too long" while the phone is very busy. The entry is saved and says so.
+- **Seen on them**: A force stop makes Android take the Accessibility access away on all three versions. The owner has to switch it on again.
 
 ## 10. Known Limitations
 - **Room Migrations**: Due to missing historical `.json` schema exports for versions 1, 2, 3, and 4, automated SQLite SQLite migration assertions using `MigrationTestHelper` cannot be fully executed.
-- **Hardware Abstractions**: CameraX and AccessibilityService transition reliability require physical device testing.
+- **Hardware Abstractions**: The camera, fingerprint and face readers, and battery saving by phone makers require physical device testing.
 
 ## 11. Manual QA Checklist
-Automated tests cover the lock logic and draw every screen, but not real fingerprint, camera or accessibility hardware. Do these on a real phone before release.
+Automated tests cover the lock logic and draw every screen, but not real fingerprint, camera or accessibility hardware. Do these on a real phone before release. Items marked (virtual) passed on virtual phones, so one quick look is enough.
 
 ### First run
 - [ ] WCMP asks for your fingerprint or PIN before showing anything.
 - [ ] Allow access shows the explanation first, and No thanks does not open settings.
-- [ ] After turning access on, Home changes to the next step by itself.
+- [ ] (virtual) After turning access on, Home changes to the next step by itself.
 
 ### App Lock
 - [ ] A locked app shows the lock screen before its content can be read.
 - [ ] The right fingerprint opens it, and it does not ask again while it stays open.
 - [ ] Back, Home and the back gesture never reveal the app.
-- [ ] Open a locked app, go to recent apps, switch back: still locked.
-- [ ] Unlock an app, turn the screen off and on: locked again.
-- [ ] With Settings locked, opening Android settings asks first.
-- [ ] Restart the phone and open a locked app straight away: it asks.
-
+- [ ] (virtual) Open a locked app, go to recent apps, switch back: still locked.
+- [ ] (virtual) Unlock an app, turn the screen off and on: locked again.
+- [ ] (virtual) With Settings locked, opening Android settings asks first.
+- [ ] (virtual) Restart the phone and open a locked app straight away: it asks.
 - [ ] Set Lock again to 1 minute. Coming back within a minute does not ask, coming back later does, and turning the screen off always does.
 
 ### Watch my phone
 - [ ] Turn it on, turn the screen off, unlock the phone, open two apps, then open WCMP. The report shows the unlock and both apps with sensible times.
-- [ ] Open a locked app without unlocking it. The report says it stayed locked.
+- [ ] (virtual) Open a locked app without unlocking it. The report says it stayed locked.
 - [ ] Restart the phone while watching. It still says it is watching, and notes what comes after.
 - [ ] Turn Accessibility access off while watching. Home says watching is paused.
 - [ ] Add the quick settings button in Settings and start watching with it.
@@ -85,7 +89,7 @@ Automated tests cover the lock logic and draw every screen, but not real fingerp
 - [ ] Lock an app, turn WCMP's access off in Android settings and on again: Activity shows "Your apps weren't locked" with both times.
 - [ ] Force stop WCMP in Android settings, then open it: Activity shows the gap from when it was last seen working. Check that Android really took the access away.
 - [ ] Restart the phone and wait two minutes: no gap is recorded.
-- [ ] Install a newer version over this one: no gap is recorded.
+- [ ] (virtual) Install a newer version over this one: no gap is recorded.
 - [ ] Leave the phone alone overnight, then look for "Android wasn't running it".
 
 ### Notifications
@@ -101,15 +105,15 @@ Automated tests cover the lock logic and draw every screen, but not real fingerp
 - [ ] Save a copy of a photo. It appears in the gallery, in the WCMP folder.
 - [ ] Take a test photo in Settings. It appears in Activity, the right way up.
 - [ ] Fail an unlock twice: a photo appears with the right app and time.
-- [ ] Open a locked app and go back: the lock screen says "Taking a photo", the phone goes to its home screen, and the photo is in Activity.
-- [ ] Open a locked app, go back, and press Home straight away: the entry is in Activity with a photo or a reason, and the app stays locked.
+- [ ] Open a locked app and close the PIN or fingerprint window: the lock screen may briefly say "Taking a photo", the phone goes to its home screen, and the photo is in Activity.
+- [ ] Open a locked app, close the PIN window, and press Home straight away: the entry is in Activity with a photo or a reason, and the app stays locked.
 - [ ] Open the camera app in split screen or use a video call, then fail an unlock: the entry says why there is no photo, if there is none.
 - [ ] Delete one entry, then delete all.
 
 ### Comfort
 - [ ] Light and dark, and the largest text size in Android settings.
 - [ ] TalkBack reads the lock screen, the app switches and the activity list sensibly.
-- [ ] An Android 10 phone or emulator can unlock with a PIN.
+- [ ] (virtual) An Android 10 phone or emulator can unlock with a PIN.
 
 ## 12. Final Release Criteria
 - **REQUIRES MANUAL QA** on a physical device, then WCMP is ready for Google Play submission.

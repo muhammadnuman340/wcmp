@@ -18,8 +18,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.MethodSorters
-import androidx.test.uiautomator.By
-import java.util.regex.Pattern
 
 /** From installing WCMP to the first locked app, through its own screens. Runs once, first. */
 @RunWith(AndroidJUnit4::class)
@@ -72,8 +70,7 @@ class FirstUseTest {
     fun t4_theCameraCanBeAllowed() {
         openTab("Home")
         scrollTo(text("Allow the camera")).click()
-        val allow = By.res(Pattern.compile(".*:id/permission_allow(_foreground_only)?_button"))
-        tap(allow)
+        Phone.allowPermission()
         Phone.waitUntil("the camera being allowed") {
             "android.permission.CAMERA: granted=true" in shell("dumpsys package ${Phone.WCMP}")
         }

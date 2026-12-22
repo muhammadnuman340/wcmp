@@ -284,8 +284,7 @@ class LockTest {
     fun aNotificationTellsAboutATry() {
         Phone.openTab("Settings")
         Phone.scrollTo(text("New tries")).click()
-        val allow = By.res(java.util.regex.Pattern.compile(".*:id/permission_allow_button"))
-        if (android.os.Build.VERSION.SDK_INT >= 33) tap(allow, 15)
+        if (android.os.Build.VERSION.SDK_INT >= 33) Phone.allowPermission()
         openNotes()
         waitForLock()
         giveUp()
