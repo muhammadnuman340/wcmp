@@ -30,7 +30,7 @@ Do not use words such as spy, surveillance, secret, silent or track in the listi
 
 ## Before you submit
 
-1. Host PRIVACY_POLICY.md at a public web address and enter it in Play Console.
+1. Enter https://web.numanxstudio.com/wcmp-privacy as the privacy policy in Play Console, once that page is live.
 2. Create a release keystore, back it up in two places and never commit it.
 3. Build the signed bundle: `gradlew bundleRelease` with KEYSTORE_PATH, KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD set.
 4. Run the manual checklist in `docs/WCMP_RELEASE_READINESS.md` on a real phone.

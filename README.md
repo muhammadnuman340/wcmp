@@ -77,10 +77,7 @@ Comprehensive architecture plans, security audits, and phase implementation note
 ## 🔒 Privacy & Permissions
 
 WCMP requires specific Android capabilities strictly for security and device protection:
-* **Camera (`android.permission.CAMERA`)**: For silent intruder capture upon failed auth.
-* **Microphone (`android.permission.RECORD_AUDIO`)**: For ambient incident audio recording.
-* **Location (`android.permission.ACCESS_FINE_LOCATION`)**: For incident geolocation stamps.
-* **Display Over Apps (`SYSTEM_ALERT_WINDOW`)**: For displaying the App Lock prompt over protected apps.
+* **Camera (`android.permission.CAMERA`)**: For a photo when unlocking a protected app fails or is cancelled.
 * **Accessibility (`WcmpAccessibilityService`)**: For real-time foreground app change detection.
 
 All captured telemetry remains 100% on-device and is hardware-encrypted.
