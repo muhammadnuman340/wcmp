@@ -6,6 +6,7 @@ import android.os.PowerManager
 import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,12 +15,14 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withResumed
 import com.numan.wcmp.R
 import com.numan.wcmp.core.access.PhoneAccess
+import com.numan.wcmp.core.apps.DeviceImageSource
 import com.numan.wcmp.core.security.AndroidWcmpAuthenticator
 import com.numan.wcmp.core.security.DeviceAuth
 import com.numan.wcmp.core.security.secureWindow
 import com.numan.wcmp.data.WcmpRepositoryProvider
 import com.numan.wcmp.domain.protection.AuthenticationResult
 import com.numan.wcmp.ui.WcmpThemeFromSettings
+import com.numan.wcmp.ui.components.LocalImageSource
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -42,15 +45,19 @@ class AppLockActivity : FragmentActivity() {
 
         if (!readTarget(intent)) return finish()
 
+        val images = DeviceImageSource(applicationContext, WcmpRepositoryProvider.getPhotoStore(this))
         setContent {
             WcmpThemeFromSettings {
-                AppLockScreen(
-                    appName = lockedName,
-                    prompt = prompt,
-                    onUnlock = ::askToUnlock,
-                    onLeave = ::leave,
-                    onOpenSettings = { PhoneAccess.openScreenLockSettings(this) }
-                )
+                CompositionLocalProvider(LocalImageSource provides images) {
+                    AppLockScreen(
+                        appName = lockedName,
+                        packageName = lockedPackage,
+                        prompt = prompt,
+                        onUnlock = ::askToUnlock,
+                        onLeave = ::leave,
+                        onOpenSettings = { PhoneAccess.openScreenLockSettings(this) }
+                    )
+                }
             }
         }
     }

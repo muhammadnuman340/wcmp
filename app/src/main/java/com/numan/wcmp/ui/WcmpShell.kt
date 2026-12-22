@@ -7,15 +7,36 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -25,7 +46,9 @@ import com.numan.wcmp.core.apps.DeviceImageSource
 import com.numan.wcmp.data.WcmpRepositoryProvider
 import com.numan.wcmp.feature.activity.ActivityScreen
 import com.numan.wcmp.feature.activity.ActivityViewModel
+import com.numan.wcmp.feature.activity.Attempt
 import com.numan.wcmp.feature.activity.AttemptScreen
+import com.numan.wcmp.feature.activity.PhotoViewer
 import com.numan.wcmp.feature.apps.AppsScreen
 import com.numan.wcmp.feature.apps.AppsViewModel
 import com.numan.wcmp.feature.home.HomeScreen
@@ -33,7 +56,9 @@ import com.numan.wcmp.feature.home.HomeViewModel
 import com.numan.wcmp.feature.settings.SettingsScreen
 import com.numan.wcmp.feature.settings.SettingsViewModel
 import com.numan.wcmp.ui.components.AccessibilityDisclosureDialog
+import com.numan.wcmp.ui.components.ConfirmDialog
 import com.numan.wcmp.ui.components.LocalImageSource
+import kotlinx.coroutines.launch
 
 enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int) {
     HOME(R.string.tab_home, R.drawable.ic_home),
@@ -42,10 +67,14 @@ enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int) {
     SETTINGS(R.string.tab_settings, R.drawable.ic_settings)
 }
 
+/** Where the owner is: a tab, or an entry opened from it. */
+private data class Place(val tab: Tab, val attemptId: String? = null)
+
 /** Everything behind the lock: the four tabs and what they open. */
 @Composable
 fun WcmpShell() {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val home: HomeViewModel = viewModel(factory = HomeViewModel.factory(context))
     val apps: AppsViewModel = viewModel(factory = AppsViewModel.factory(context))
     val activity: ActivityViewModel = viewModel(factory = ActivityViewModel.factory(context))
@@ -53,7 +82,16 @@ fun WcmpShell() {
 
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var openAttemptId by rememberSaveable { mutableStateOf<String?>(null) }
+    var openPhotoId by rememberSaveable { mutableStateOf<String?>(null) }
     var showDisclosure by rememberSaveable { mutableStateOf(false) }
+    var showAccessHelp by rememberSaveable { mutableStateOf(false) }
+    var hasAskedForAccess by rememberSaveable { mutableStateOf(false) }
+
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val savedScreens = rememberSaveableStateHolder()
+    val appsList = rememberLazyListState()
+    val activityList = rememberLazyListState()
 
     fun refresh() {
         home.refresh()
@@ -63,6 +101,7 @@ fun WcmpShell() {
         refresh()
         onPauseOrDispose { }
     }
+    LaunchedEffect(tab) { if (tab == Tab.ACTIVITY) activity.onOpened() else activity.onLeft() }
 
     var askedForCameraAt by remember { mutableLongStateOf(0L) }
     val cameraRequest = rememberLauncherForActivityResult(
@@ -78,64 +117,146 @@ fun WcmpShell() {
         cameraRequest.launch(Manifest.permission.CAMERA)
     }
 
-    BackHandler(enabled = openAttemptId != null || tab != Tab.HOME) {
-        if (openAttemptId != null) openAttemptId = null else tab = Tab.HOME
+    fun setLocked(packageName: String, locked: Boolean) {
+        apps.setLocked(packageName, locked)
+        snackbar.currentSnackbarData?.dismiss()
+        if (locked) return
+        val name = apps.uiState.value.apps?.firstOrNull { it.packageName == packageName }?.name ?: return
+        scope.launch {
+            val answer = snackbar.showSnackbar(
+                message = resources.getString(R.string.apps_now_open, name),
+                actionLabel = resources.getString(R.string.undo),
+                duration = SnackbarDuration.Long
+            )
+            if (answer == SnackbarResult.ActionPerformed) apps.setLocked(packageName, true)
+        }
+    }
+
+    fun select(next: Tab) {
+        if (next == tab && openAttemptId == null) {
+            // Tapping the tab you are on goes back to the top, as in most apps
+            scope.launch {
+                when (next) {
+                    Tab.APPS -> appsList.animateScrollToItem(0)
+                    Tab.ACTIVITY -> activityList.animateScrollToItem(0)
+                    else -> Unit
+                }
+            }
+        }
+        openAttemptId = null
+        tab = next
+    }
+
+    BackHandler(enabled = openPhotoId != null || openAttemptId != null || tab != Tab.HOME) {
+        when {
+            openPhotoId != null -> openPhotoId = null
+            openAttemptId != null -> openAttemptId = null
+            else -> tab = Tab.HOME
+        }
     }
 
     val images = remember { DeviceImageSource(context.applicationContext, WcmpRepositoryProvider.getPhotoStore(context)) }
     CompositionLocalProvider(LocalImageSource provides images) {
         val attempts by activity.attempts.collectAsStateWithLifecycle()
-        val openAttempt = openAttemptId?.let { id -> attempts?.firstOrNull { it.id == id } }
+        val newCount by activity.newCount.collectAsStateWithLifecycle()
+        val newSince by activity.newSince.collectAsStateWithLifecycle()
 
-        TabScaffold(
-            selected = tab,
-            onSelect = {
-                openAttemptId = null
-                tab = it
-            }
-        ) {
-            if (openAttempt != null) {
-                AttemptScreen(
-                    attempt = openAttempt,
-                    onBack = { openAttemptId = null },
-                    onDelete = {
-                        openAttemptId = null
-                        activity.delete(openAttempt)
+        // The open entry can disappear, for example after deleting all activity
+        LaunchedEffect(attempts, openAttemptId) {
+            val loaded = attempts ?: return@LaunchedEffect
+            if (openAttemptId != null && loaded.none { it.id == openAttemptId }) openAttemptId = null
+        }
+
+        Box {
+            // While a photo covers the screen, screen readers must not wander into what is under it
+            Box(if (openPhotoId != null) Modifier.clearAndSetSemantics { } else Modifier) {
+                TabScaffold(
+                    selected = tab,
+                    onSelect = ::select,
+                    newInActivity = newCount,
+                    snackbar = snackbar
+                ) {
+                    AnimatedContent(
+                        targetState = Place(tab, openAttemptId),
+                        transitionSpec = { moveBetween(initialState, targetState) },
+                        label = "place"
+                    ) { place ->
+                        savedScreens.SaveableStateProvider("${place.tab}/${place.attemptId}") {
+                            if (place.attemptId != null) {
+                                // Kept, so an entry being deleted does not go blank on its way out
+                                var attempt by remember { mutableStateOf<Attempt?>(null) }
+                                attempts?.firstOrNull { it.id == place.attemptId }?.let { attempt = it }
+                                attempt?.let { open ->
+                                    AttemptScreen(
+                                        attempt = open,
+                                        onBack = { openAttemptId = null },
+                                        onDelete = {
+                                            openAttemptId = null
+                                            activity.delete(open)
+                                        },
+                                        onOpenPhoto = { openPhotoId = open.photoId }
+                                    )
+                                }
+                                return@SaveableStateProvider
+                            }
+                            when (place.tab) {
+                                Tab.HOME -> {
+                                    val state by home.uiState.collectAsStateWithLifecycle()
+                                    val canBeBlocked = state?.setup?.accessMayBeBlocked == true
+                                    HomeScreen(
+                                        state = state,
+                                        onTurnOn = home::turnOn,
+                                        onTurnOff = home::turnOff,
+                                        onAllowAccess = { showDisclosure = true },
+                                        onSetScreenLock = { PhoneAccess.openScreenLockSettings(context) },
+                                        onAllowCamera = allowCamera,
+                                        onChooseApps = { tab = Tab.APPS },
+                                        onOpenAttempt = { openAttemptId = it.id },
+                                        onOpenActivity = { tab = Tab.ACTIVITY },
+                                        // Only once they have been to Android settings and it is still off
+                                        onAccessHelp = if (hasAskedForAccess && canBeBlocked) {
+                                            { showAccessHelp = true }
+                                        } else null
+                                    )
+                                }
+                                Tab.APPS -> {
+                                    val state by apps.uiState.collectAsStateWithLifecycle()
+                                    AppsScreen(
+                                        state = state,
+                                        onSetLocked = ::setLocked,
+                                        onRetry = apps::refresh,
+                                        listState = appsList
+                                    )
+                                }
+                                Tab.ACTIVITY -> ActivityScreen(
+                                    attempts = attempts,
+                                    onOpen = { openAttemptId = it.id },
+                                    newSince = newSince,
+                                    listState = activityList
+                                )
+                                Tab.SETTINGS -> {
+                                    val state by settings.uiState.collectAsStateWithLifecycle()
+                                    SettingsScreen(
+                                        state = state,
+                                        onSetTakesPhotos = settings::setTakesPhotos,
+                                        onAllowCamera = allowCamera,
+                                        onTakeTestPhoto = settings::takeTestPhoto,
+                                        onSetTheme = settings::setTheme,
+                                        onOpenAccessibility = { showDisclosure = true },
+                                        onDeleteAll = settings::deleteAllActivity
+                                    )
+                                }
+                            }
+                        }
                     }
-                )
-                return@TabScaffold
+                }
             }
-            when (tab) {
-                Tab.HOME -> {
-                    val state by home.uiState.collectAsStateWithLifecycle()
-                    HomeScreen(
-                        state = state,
-                        onTurnOn = home::turnOn,
-                        onTurnOff = home::turnOff,
-                        onAllowAccess = { showDisclosure = true },
-                        onSetScreenLock = { PhoneAccess.openScreenLockSettings(context) },
-                        onAllowCamera = allowCamera,
-                        onChooseApps = { tab = Tab.APPS },
-                        onOpenAttempt = { openAttemptId = it.id }
-                    )
-                }
-                Tab.APPS -> {
-                    val state by apps.uiState.collectAsStateWithLifecycle()
-                    AppsScreen(state, onSetLocked = apps::setLocked, onRetry = apps::refresh)
-                }
-                Tab.ACTIVITY -> ActivityScreen(attempts, onOpen = { openAttemptId = it.id })
-                Tab.SETTINGS -> {
-                    val state by settings.uiState.collectAsStateWithLifecycle()
-                    SettingsScreen(
-                        state = state,
-                        onSetTakesPhotos = settings::setTakesPhotos,
-                        onAllowCamera = allowCamera,
-                        onTakeTestPhoto = settings::takeTestPhoto,
-                        onSetTheme = settings::setTheme,
-                        onOpenAccessibility = { showDisclosure = true },
-                        onDeleteAll = settings::deleteAllActivity
-                    )
-                }
+            AnimatedContent(
+                targetState = openPhotoId,
+                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(150)) },
+                label = "photo"
+            ) { photoId ->
+                if (photoId != null) PhotoViewer(photoId, onClose = { openPhotoId = null })
             }
         }
     }
@@ -144,9 +265,36 @@ fun WcmpShell() {
         AccessibilityDisclosureDialog(
             onAgree = {
                 showDisclosure = false
+                hasAskedForAccess = true
                 PhoneAccess.openAccessibilitySettings(context)
             },
             onDecline = { showDisclosure = false }
         )
+    }
+    if (showAccessHelp) {
+        ConfirmDialog(
+            title = stringResource(R.string.access_help_title),
+            body = stringResource(R.string.access_help_body),
+            confirm = stringResource(R.string.open_app_info),
+            confirmColor = MaterialTheme.colorScheme.onSurface,
+            onConfirm = {
+                showAccessHelp = false
+                PhoneAccess.openAppSettings(context)
+            },
+            onDismiss = { showAccessHelp = false }
+        )
+    }
+}
+
+/** Entries slide in over the list and back out again. Tabs only swap, since none is deeper than another. */
+private fun moveBetween(from: Place, to: Place): ContentTransform {
+    val opens = from.attemptId == null && to.attemptId != null
+    val closes = from.attemptId != null && to.attemptId == null
+    return when {
+        opens -> (fadeIn(tween(200)) + slideInHorizontally(tween(240)) { it / 6 }) togetherWith
+            fadeOut(tween(100))
+        closes -> fadeIn(tween(200)) togetherWith
+            (fadeOut(tween(120)) + slideOutHorizontally(tween(200)) { it / 6 })
+        else -> fadeIn(tween(120)) togetherWith fadeOut(tween(60))
     }
 }

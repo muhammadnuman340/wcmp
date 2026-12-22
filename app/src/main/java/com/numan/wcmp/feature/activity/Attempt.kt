@@ -3,6 +3,7 @@ package com.numan.wcmp.feature.activity
 import com.numan.wcmp.data.local.database.entity.SecurityEventEntity
 import com.numan.wcmp.feature.vault.model.VaultEvidence
 import com.numan.wcmp.feature.vault.model.VaultEvidenceType
+import java.time.LocalDate
 
 /** One time somebody tried to open a locked app. */
 data class Attempt(
@@ -39,6 +40,20 @@ private val kindByEventType = mapOf(
     "AUTHENTICATION_SUCCESS" to Attempt.Kind.UNLOCKED,
     "AUTHENTICATION_ERROR" to Attempt.Kind.NOT_CHECKED
 )
+
+/** How many people did not get in after [seenAt], when the owner last looked. */
+fun List<Attempt>.countNew(seenAt: Long): Int = count { it.isSuspicious && it.time > seenAt }
+
+data class DayTries(val day: LocalDate, val count: Int)
+
+/** Failed tries on each of the last seven days, oldest first. */
+fun List<Attempt>.lastSevenDays(today: LocalDate = LocalDate.now()): List<DayTries> {
+    val countByDay = filter { it.isSuspicious }.groupingBy { it.day() }.eachCount()
+    return (6L downTo 0L).map { daysAgo ->
+        val day = today.minusDays(daysAgo)
+        DayTries(day, countByDay[day] ?: 0)
+    }
+}
 
 /** Joins the activity log with its photos, newest first. */
 fun buildAttempts(

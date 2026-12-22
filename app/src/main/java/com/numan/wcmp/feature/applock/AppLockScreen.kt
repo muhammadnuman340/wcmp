@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -26,6 +27,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.numan.wcmp.R
+import com.numan.wcmp.ui.components.AppIcon
 import com.numan.wcmp.ui.components.FilledButton
 import com.numan.wcmp.ui.components.LineButton
 import com.numan.wcmp.ui.components.MaxContentWidth
@@ -54,7 +56,9 @@ fun AppLockScreen(
     onUnlock: () -> Unit,
     onLeave: () -> Unit,
     onOpenSettings: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** The app behind this screen. Null when WCMP itself is locked. */
+    packageName: String? = null
 ) {
     val colors = MaterialTheme.wcmpColors
     Box(
@@ -72,12 +76,18 @@ fun AppLockScreen(
                 .padding(horizontal = 28.dp, vertical = 32.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Icon(
-                painterResource(R.drawable.ic_lock),
-                contentDescription = null,
-                tint = colors.lockTitle,
-                modifier = Modifier.size(44.dp)
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_lock),
+                    contentDescription = null,
+                    tint = colors.lockTitle,
+                    modifier = Modifier.size(44.dp)
+                )
+                if (packageName != null) AppIcon(packageName, size = 52.dp, showStandIn = false)
+            }
             Column(
                 Modifier.padding(vertical = 40.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)

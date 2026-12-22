@@ -3,11 +3,24 @@ package com.numan.wcmp.ui
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertTrue
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -15,11 +28,18 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
+import com.github.takahirom.roborazzi.RoborazziATFAccessibilityCheckOptions
+import com.github.takahirom.roborazzi.RoborazziATFAccessibilityChecker
+import com.github.takahirom.roborazzi.RoborazziATFAccessibilityChecker.CheckLevel
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.checkRoboAccessibility
+import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckPreset
 import com.numan.wcmp.feature.activity.ActivityScreen
 import com.numan.wcmp.feature.activity.Attempt
 import com.numan.wcmp.feature.activity.AttemptScreen
+import com.numan.wcmp.feature.activity.PhotoViewer
+import com.numan.wcmp.feature.activity.lastSevenDays
 import com.numan.wcmp.feature.applock.AppLockScreen
 import com.numan.wcmp.feature.applock.LockPrompt
 import com.numan.wcmp.feature.apps.AppsScreen
@@ -37,6 +57,7 @@ import com.numan.wcmp.ui.components.ImageSource
 import com.numan.wcmp.ui.components.LocalImageSource
 import com.numan.wcmp.ui.components.PhotoResult
 import com.numan.wcmp.ui.theme.WcmpTheme
+import org.hamcrest.Matchers
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -87,7 +108,11 @@ class ScreenshotTest {
         category: ProtectedAppCategory = ProtectedAppCategory.OTHER
     ) = ProtectedApp(id, name, isProtected = locked, category = category)
 
-    private val on = HomeUiState(LockStatus.ON, lockedCount = 3, latest = attempts[0])
+    private val lockedApps = listOf("bank", "gallery", "chat")
+    private val on = HomeUiState(
+        LockStatus.ON, lockedApps, latest = attempts[0], newCount = 2, week = attempts.lastSevenDays()
+    )
+    private val quiet = HomeUiState(LockStatus.ON, lockedApps, week = emptyList<Attempt>().lastSevenDays())
 
     @Test fun home_on() = shoot("home-on") { Tabs(Tab.HOME) { Home(on) } }
     @Test fun home_on_dark() = shoot("home-on-dark", dark = true) { Tabs(Tab.HOME) { Home(on) } }
@@ -98,19 +123,39 @@ class ScreenshotTest {
         Tabs(Tab.HOME) { Home(HomeUiState(LockStatus.NEEDS_ACCESS, setup = PhoneSetup(true, false))) }
     }
     @Test fun home_off() = shoot("home-off") {
-        Tabs(Tab.HOME) { Home(HomeUiState(LockStatus.TURNED_OFF, lockedCount = 3, latest = attempts[0])) }
+        Tabs(Tab.HOME) { Home(on.copy(status = LockStatus.TURNED_OFF, newCount = 0)) }
     }
+    @Test fun home_quiet() = shoot("home-quiet") { Tabs(Tab.HOME, new = 0) { Home(quiet) } }
+    @Test fun home_many_apps() = shoot("home-many-apps") {
+        Tabs(Tab.HOME) { Home(on.copy(lockedApps = List(14) { "app$it" })) }
+    }
+    @Test fun home_access_blocked() = shoot("home-access-blocked") {
+        Tabs(Tab.HOME, new = 0) {
+            Home(HomeUiState(LockStatus.NEEDS_ACCESS, setup = PhoneSetup(true, false, true)), onAccessHelp = {})
+        }
+    }
+    @Test fun apps_undo() = shoot("apps-undo") {
+        val snackbar = remember { SnackbarHostState() }
+        LaunchedEffect(Unit) { snackbar.showSnackbar("Calculator now opens without a check", "Undo") }
+        Tabs(Tab.APPS, snackbar = snackbar) { AppsScreen(AppsUiState(apps), { _, _ -> }, {}) }
+    }
+    @Test fun apps_undo_dark() = shoot("apps-undo-dark", dark = true) {
+        val snackbar = remember { SnackbarHostState() }
+        LaunchedEffect(Unit) { snackbar.showSnackbar("Calculator now opens without a check", "Undo") }
+        Tabs(Tab.APPS, snackbar = snackbar) { AppsScreen(AppsUiState(apps), { _, _ -> }, {}) }
+    }
+    @Test fun photo_viewer() = shoot("photo-viewer") { PhotoViewer("p1", {}) }
     @Test fun apps() = shoot("apps") { Tabs(Tab.APPS) { AppsScreen(AppsUiState(apps), { _, _ -> }, {}) } }
     @Test fun apps_dark() = shoot("apps-dark", dark = true) {
         Tabs(Tab.APPS) { AppsScreen(AppsUiState(apps), { _, _ -> }, {}) }
     }
-    @Test fun activity() = shoot("activity") { Tabs(Tab.ACTIVITY) { ActivityScreen(attempts, {}) } }
+    @Test fun activity() = shoot("activity") { Tabs(Tab.ACTIVITY) { ActivityScreen(attempts, {}, newSince = time(0, 9, 0)) } }
     @Test fun activity_dark() = shoot("activity-dark", dark = true) {
-        Tabs(Tab.ACTIVITY) { ActivityScreen(attempts, {}) }
+        Tabs(Tab.ACTIVITY) { ActivityScreen(attempts, {}, newSince = time(0, 9, 0)) }
     }
     @Test fun activity_empty() = shoot("activity-empty") { Tabs(Tab.ACTIVITY) { ActivityScreen(emptyList(), {}) } }
-    @Test fun attempt() = shoot("attempt") { Tabs(Tab.ACTIVITY) { AttemptScreen(attempts[0], {}, {}) } }
-    @Test fun attempt_no_photo() = shoot("attempt-no-photo") { Tabs(Tab.ACTIVITY) { AttemptScreen(attempts[3], {}, {}) } }
+    @Test fun attempt() = shoot("attempt") { Tabs(Tab.ACTIVITY) { AttemptScreen(attempts[0], {}, {}, {}) } }
+    @Test fun attempt_no_photo() = shoot("attempt-no-photo") { Tabs(Tab.ACTIVITY) { AttemptScreen(attempts[3], {}, {}, {}) } }
     @Test fun settings() = shoot("settings") { Tabs(Tab.SETTINGS) { Settings() } }
     @Test fun settings_dark() = shoot("settings-dark", dark = true) { Tabs(Tab.SETTINGS) { Settings() } }
     @Test fun lock() = shoot("lock") { Lock("Messages", LockPrompt.WAITING) }
@@ -125,6 +170,23 @@ class ScreenshotTest {
     @Test fun apps_large_text() = shoot("apps-large-text", fontScale = 2f) {
         Tabs(Tab.APPS) { AppsScreen(AppsUiState(apps), { _, _ -> }, {}) }
     }
+    @Test fun activity_large_text() = shoot("activity-large-text", fontScale = 2f) {
+        Tabs(Tab.ACTIVITY) { ActivityScreen(attempts, {}, newSince = time(0, 9, 0)) }
+    }
+    @Test fun settings_large_text() = shoot("settings-large-text", fontScale = 2f) {
+        Tabs(Tab.SETTINGS) { Settings() }
+    }
+    @Test fun home_first_run_large_text() = shoot("home-first-run-large-text", fontScale = 2f) {
+        Tabs(Tab.HOME, new = 0) { Home(HomeUiState(LockStatus.NEEDS_ACCESS, setup = PhoneSetup(true, false))) }
+    }
+    // Not checked: buttons half hidden under the search field count as too small
+    @Test fun apps_scrolled() = shoot("apps-scrolled", check = false) {
+        val settingsLocked = apps.map { if (it.name == "Settings") it.copy(isProtected = true) else it }
+        Tabs(Tab.APPS) {
+            AppsScreen(AppsUiState(settingsLocked), { _, _ -> }, {}, listState = rememberLazyListState(5))
+        }
+    }
+    @Test fun wcmp_locked() = shoot("wcmp-locked") { AppLockScreen("WCMP", LockPrompt.WAITING, {}, {}, {}) }
     @Test fun lock_large_text() = shoot("lock-large-text", fontScale = 2f) { Lock("Messages", LockPrompt.NO_MATCH) }
 
     @Test
@@ -135,22 +197,46 @@ class ScreenshotTest {
     @Config(qualifiers = "w640dp-h360dp-land-xhdpi")
     fun lock_sideways() = shoot("lock-sideways") { Lock("Messages", LockPrompt.WAITING) }
 
-    @Composable
-    private fun Tabs(tab: Tab, content: @Composable () -> Unit) = TabScaffold(tab, {}, content)
+    /** Proves the accessibility checks above can fail at all. */
+    @Test
+    fun a_bad_screen_is_caught() {
+        val error = runCatching {
+            shoot("bad-on-purpose") {
+                Column {
+                    Text("Grey on white", color = Color(0xFFDDDDDD))
+                    Box(Modifier.size(12.dp).background(Color.Black).clickable { })
+                }
+            }
+        }.exceptionOrNull()
+        val message = error?.message.orEmpty()
+        listOf("TextContrastCheck", "TouchTargetSizeCheck", "SpeakableTextPresentCheck").forEach {
+            assertTrue("$it missed it: $message", it in message)
+        }
+    }
 
     @Composable
-    private fun Home(state: HomeUiState) = HomeScreen(state, {}, {}, {}, {}, {}, {}, {})
+    private fun Tabs(
+        tab: Tab,
+        new: Int = 2,
+        snackbar: SnackbarHostState = remember { SnackbarHostState() },
+        content: @Composable () -> Unit
+    ) = TabScaffold(tab, {}, new, snackbar, content)
+
+    @Composable
+    private fun Home(state: HomeUiState, onAccessHelp: (() -> Unit)? = null) =
+        HomeScreen(state, {}, {}, {}, {}, {}, {}, {}, {}, onAccessHelp)
 
     @Composable
     private fun Settings() = SettingsScreen(SettingsUiState(), {}, {}, {}, {}, {}, {})
 
     @Composable
-    private fun Lock(name: String, prompt: LockPrompt) = AppLockScreen(name, prompt, {}, {}, {})
+    private fun Lock(name: String, prompt: LockPrompt) = AppLockScreen(name, prompt, {}, {}, {}, packageName = name)
 
     private fun shoot(
         name: String,
         dark: Boolean = false,
         fontScale: Float = 1f,
+        check: Boolean = true,
         content: @Composable () -> Unit
     ) {
         compose.setContent {
@@ -166,6 +252,14 @@ class ScreenshotTest {
         }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/screens/$name.png", RoborazziOptions())
+        if (!check) return
+        // Touch sizes, contrast, names for screen readers and so on, as in Google's Accessibility Scanner
+        compose.onRoot().checkRoboAccessibility(
+            RoborazziATFAccessibilityCheckOptions(
+                RoborazziATFAccessibilityChecker(AccessibilityCheckPreset.LATEST, Matchers.not(Matchers.anything())),
+                CheckLevel.Warning
+            )
+        )
     }
 
     /** Stand-ins drawn in code: coloured tiles for apps, a plain figure for photos. */

@@ -1,0 +1,119 @@
+package com.numan.wcmp.feature.home
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.numan.wcmp.R
+import com.numan.wcmp.feature.activity.DayTries
+import com.numan.wcmp.feature.activity.dayName
+import com.numan.wcmp.ui.components.ScreenEdge
+import com.numan.wcmp.ui.components.SectionTitle
+import com.numan.wcmp.ui.theme.wcmpColors
+import java.time.format.TextStyle
+import java.util.Locale
+
+/** The last seven days, with a count on the days someone did not get in. */
+@Composable
+fun WeekStrip(week: List<DayTries>, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val total = week.sumOf { it.count }
+    val busyDays = week.filter { it.count > 0 }
+        .map { stringResource(R.string.home_week_day, dayName(it.day), it.count) }
+
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(bottom = 16.dp)
+    ) {
+        SectionTitle(stringResource(R.string.home_week))
+        Text(
+            if (total == 0) stringResource(R.string.home_week_none)
+            else pluralStringResource(R.plurals.home_week_some, total, total),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = ScreenEdge)
+        )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = ScreenEdge - 6.dp)
+                .padding(top = 16.dp)
+                .clearAndSetSemantics {
+                    if (busyDays.isNotEmpty()) contentDescription = busyDays.joinToString()
+                }
+        ) {
+            week.forEach { Day(it, isToday = it == week.last(), Modifier.weight(1f)) }
+        }
+    }
+}
+
+@Composable
+private fun Day(tries: DayTries, isToday: Boolean, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    // Seven names have to fit side by side, so very large text gets one letter each
+    val nameStyle = if (LocalDensity.current.fontScale > 1.3f) TextStyle.NARROW else TextStyle.SHORT
+    Column(
+        modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        FittedText(
+            tries.day.dayOfWeek.getDisplayName(nameStyle, Locale.getDefault()),
+            if (isToday) colors.onSurface else colors.onSurfaceVariant
+        )
+        Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+            if (tries.count > 0) {
+                Box(
+                    Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.wcmpColors.sign),
+                    contentAlignment = Alignment.Center
+                ) {
+                    FittedText(tries.count.toString(), MaterialTheme.wcmpColors.onSign)
+                }
+            } else {
+                Box(
+                    Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(colors.outline)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FittedText(text: String, color: Color) {
+    BasicText(
+        text = text,
+        style = MaterialTheme.typography.labelMedium.copy(color = color),
+        maxLines = 1,
+        autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = 14.sp, stepSize = 0.5.sp)
+    )
+}

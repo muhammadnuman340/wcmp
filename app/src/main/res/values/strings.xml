@@ -43,6 +43,23 @@
     <string name="home_needs_access">WCMP can\'t see when an app opens until you allow it in Android settings.</string>
     <string name="home_no_apps">Almost there. Choose which apps should ask before they open.</string>
     <string name="home_latest">Latest try</string>
+    <plurals name="home_new">
+        <item quantity="one">%d new try</item>
+        <item quantity="other">%d new tries</item>
+    </plurals>
+    <string name="home_week">Last 7 days</string>
+    <string name="home_week_none">Nobody has failed to unlock your apps.</string>
+    <plurals name="home_week_some">
+        <item quantity="one">%d try that didn\'t get in.</item>
+        <item quantity="other">%d tries that didn\'t get in.</item>
+    </plurals>
+    <string name="home_week_day">%1$s: %2$d</string>
+    <string name="home_change_apps">Change which apps are locked</string>
+    <string name="home_more_apps">+%1$d</string>
+    <string name="access_help">Can\'t turn it on?</string>
+    <string name="access_help_title">If WCMP is greyed out</string>
+    <string name="access_help_body">Android blocks this for apps installed from a file. You can allow it yourself:\n\n1. Tap WCMP in the Accessibility list, and close the message Android shows.\n\n2. Open WCMP\'s App info with the button below.\n\n3. Tap the three dots at the top, then Allow restricted settings.\n\n4. Come back here and tap Allow access again.</string>
+    <string name="open_app_info">Open App info</string>
     <string name="turn_on">Turn on App Lock</string>
     <string name="turn_off">Turn off</string>
     <string name="keep_on">Keep it on</string>
@@ -70,6 +87,8 @@
     <string name="apps_no_match_body">Check the spelling, or search for part of the name.</string>
     <string name="apps_none_locked_title">No apps here yet</string>
     <string name="apps_none_locked_body">Switch an app on in the All list and it will ask before it opens.</string>
+    <string name="apps_now_open">%1$s now opens without a check</string>
+    <string name="undo">Undo</string>
     <string name="apps_phone_warning">Locking this also covers incoming calls</string>
     <string name="lock_settings_title">Lock Android settings too</string>
     <string name="lock_settings_body">Otherwise someone could switch WCMP off there.</string>
@@ -78,6 +97,11 @@
     <!-- Activity -->
     <string name="activity_not_unlocked">Not unlocked</string>
     <string name="activity_everything">Everything</string>
+    <string name="activity_new">New</string>
+    <plurals name="activity_new_count">
+        <item quantity="one">%d new</item>
+        <item quantity="other">%d new</item>
+    </plurals>
     <string name="activity_empty_title">Nobody has tried yet</string>
     <string name="activity_empty_body">When someone can\'t unlock one of your apps, you\'ll see it here, with their photo if the camera is allowed.</string>
     <string name="a_locked_app">a locked app</string>
@@ -88,6 +112,9 @@
     <string name="attempt_test_photo">Test photo</string>
     <string name="attempt_no_photo">No photo was taken. To get one next time, check that photos are switched on in Settings.</string>
     <string name="photo_description">Front camera photo from this try</string>
+    <string name="photo_open">See it full screen</string>
+    <string name="photo_zoom_in">Zoom in</string>
+    <string name="photo_zoom_out">Zoom out</string>
     <string name="photo_unreadable">This photo can\'t be opened. Its file is missing or was changed.</string>
     <string name="delete_one_title">Delete this entry?</string>
     <string name="delete_one_with_photo">The entry and its photo will be gone for good.</string>
@@ -127,5 +154,5 @@
     <string name="accessibility_disclosure_agree">Agree</string>
     <string name="accessibility_disclosure_decline">No thanks</string>
     <string name="privacy_policy_title">Privacy policy</string>
-    <string name="privacy_policy_body">WCMP is made by NumanX Studio. It keeps your data on your phone. It has no account, ads or analytics, and we never receive your data.\n\nApp activity: with Accessibility access, WCMP sees which app is on screen so it can lock the apps you choose. It logs when protected apps are opened and whether unlocking worked. It does not read text or passwords.\n\nInstalled apps: WCMP lists the apps you can launch so that you can choose which to protect.\n\nCamera: if you allow it, WCMP takes a front camera photo when unlocking a protected app fails or is cancelled, or when you ask it to.\n\nStorage: photos are encrypted with a key held by Android Keystore. The activity log is kept in the app\'s private storage. Nothing is included in Android backups.\n\nDeleting data: you can delete evidence in the Evidence screen. Uninstalling WCMP deletes everything.\n\nPermissions: every permission is optional and can be removed in Android settings.\n\nUse WCMP only on a phone that you own. Laws on taking photos of other people differ by country.\n\nContact: numanxstudio@gmail.com</string>
+    <string name="privacy_policy_body">WCMP is made by NumanX Studio. It keeps your data on your phone. It has no account, ads or analytics, and we never receive your data.\n\nApp activity: with Accessibility access, WCMP sees which app is on screen so it can lock the apps you choose. It logs when protected apps are opened and whether unlocking worked. It does not read text or passwords.\n\nInstalled apps: WCMP lists the apps you can launch so that you can choose which to protect.\n\nCamera: if you allow it, WCMP takes a front camera photo when unlocking a protected app fails or is cancelled, or when you ask it to.\n\nStorage: photos are encrypted with a key held by Android Keystore. The activity log is kept in the app\'s private storage. Nothing is included in Android backups.\n\nDeleting data: you can delete single entries in Activity, or all of them in Settings. Uninstalling WCMP deletes everything.\n\nPermissions: every permission is optional and can be removed in Android settings.\n\nUse WCMP only on a phone that you own. Laws on taking photos of other people differ by country.\n\nContact: numanxstudio@gmail.com</string>
 </resources>

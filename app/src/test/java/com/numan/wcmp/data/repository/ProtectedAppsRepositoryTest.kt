@@ -9,7 +9,10 @@ import com.numan.wcmp.data.local.database.dao.ProtectedAppDao
 import com.numan.wcmp.data.local.database.entity.ProtectedAppEntity
 import com.numan.wcmp.feature.protectedapps.model.ProtectedApp
 import com.numan.wcmp.feature.protectedapps.model.ProtectedAppCategory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,6 +24,9 @@ import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -136,6 +142,33 @@ class ProtectedAppsRepositoryTest {
         repository.refreshInstalledApps()
 
         assertEquals(setOf("com.stays", "com.locked"), dao.allApps().map { it.packageName }.toSet())
+    }
+
+    /** The Apps screen and the background refresh can run at the same time. */
+    @Test
+    fun `a slow refresh cannot undo a newer one`() = runBlocking {
+        val hasReadOldList = CountDownLatch(1)
+        val finishSlowOne = CountDownLatch(1)
+        val calls = AtomicInteger()
+        val dataSource = object : InstalledAppDataSource {
+            override fun getInstalledApps(): List<ProtectedApp> {
+                if (calls.incrementAndGet() > 1) return listOf(app("com.just.installed"))
+                hasReadOldList.countDown()
+                finishSlowOne.await(5, TimeUnit.SECONDS)
+                return emptyList()
+            }
+        }
+        val repository = DefaultProtectedAppsRepository(dataSource, dao)
+
+        val slow = launch(Dispatchers.IO) { repository.refreshInstalledApps() }
+        hasReadOldList.await(5, TimeUnit.SECONDS)
+        val newer = launch(Dispatchers.IO) { repository.refreshInstalledApps() }
+        withTimeoutOrNull(500) { newer.join() }
+        finishSlowOne.countDown()
+        slow.join()
+        newer.join()
+
+        assertEquals(listOf("com.just.installed"), dao.allApps().map { it.packageName })
     }
 
     private fun app(packageName: String) = ProtectedApp(packageName = packageName, name = packageName)

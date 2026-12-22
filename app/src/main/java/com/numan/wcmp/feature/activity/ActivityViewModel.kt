@@ -10,9 +10,11 @@ import com.numan.wcmp.data.WcmpRepositoryProvider
 import com.numan.wcmp.data.repository.ProtectedAppsRepository
 import com.numan.wcmp.data.repository.SecurityRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -37,6 +39,34 @@ class ActivityViewModel(
     /** Null while the log is still loading. */
     val attempts: StateFlow<List<Attempt>?> = observeAttempts(security, apps)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** How many failed tries the owner has not looked at yet. */
+    val newCount: StateFlow<Int> = combine(attempts, security.activitySeenAt) { attempts, seenAt ->
+        attempts.orEmpty().countNew(seenAt)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    private val _newSince = MutableStateFlow(Long.MAX_VALUE)
+
+    /** Tries after this are marked as new for as long as Activity stays open. */
+    val newSince: StateFlow<Long> = _newSince
+
+    private var isOpen = false
+
+    /** Safe to call again while it is open, as happens when the phone is turned sideways. */
+    fun onOpened() {
+        if (isOpen) return
+        isOpen = true
+        viewModelScope.launch {
+            _newSince.value = security.activitySeenAt.first()
+            security.setActivitySeenAt(System.currentTimeMillis())
+        }
+    }
+
+    fun onLeft() {
+        if (!isOpen) return
+        isOpen = false
+        viewModelScope.launch { security.setActivitySeenAt(System.currentTimeMillis()) }
+    }
 
     fun delete(attempt: Attempt) {
         viewModelScope.launch {

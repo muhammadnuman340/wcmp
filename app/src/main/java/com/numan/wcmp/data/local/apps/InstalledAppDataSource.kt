@@ -1,6 +1,7 @@
 package com.numan.wcmp.data.local.apps
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
@@ -21,7 +22,13 @@ class DefaultInstalledAppDataSource(private val context: Context) : InstalledApp
             pm.getInstalledPackages(0)
         }
         
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val canBeOpened = pm.queryIntentActivities(launcher, 0)
+            .mapTo(HashSet()) { it.activityInfo.packageName }
+
         return packages.mapNotNull { packageInfo ->
+            // Android 10 also lists hundreds of system parts that nobody can open
+            if (packageInfo.packageName !in canBeOpened) return@mapNotNull null
             val appInfo = packageInfo.applicationInfo ?: return@mapNotNull null
             
             // Skip the WCMP app itself

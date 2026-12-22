@@ -75,6 +75,8 @@ fun InfoRow(
     subtitle: String? = null,
     titleColor: Color = MaterialTheme.colorScheme.onSurface,
     onClick: (() -> Unit)? = null,
+    /** A small label in front of the subtitle. */
+    mark: (@Composable () -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null
 ) {
@@ -91,7 +93,7 @@ fun InfoRow(
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         leading?.invoke()
-        RowText(title, subtitle, titleColor, Modifier.weight(1f))
+        RowText(title, subtitle, titleColor, Modifier.weight(1f), mark)
         when {
             trailing != null -> trailing()
             onClick != null -> RowIcon(R.drawable.ic_chevron_right)
@@ -137,15 +139,27 @@ fun SwitchRow(
 }
 
 @Composable
-private fun RowText(title: String, subtitle: String?, titleColor: Color, modifier: Modifier) {
+private fun RowText(
+    title: String,
+    subtitle: String?,
+    titleColor: Color,
+    modifier: Modifier,
+    mark: (@Composable () -> Unit)? = null
+) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium, color = titleColor)
-        if (subtitle != null) {
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            mark?.invoke()
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }

@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.fragment.app.FragmentActivity
@@ -40,8 +41,10 @@ class MainActivity : FragmentActivity() {
         setContent {
             WcmpThemeFromSettings {
                 val isUnlocked by lock.isUnlocked.collectAsStateWithLifecycle()
+                // Unlocking again brings back the same tab, search and scroll position
+                val savedPlaces = rememberSaveableStateHolder()
                 if (isUnlocked) {
-                    WcmpShell()
+                    savedPlaces.SaveableStateProvider("shell") { WcmpShell() }
                 } else {
                     AppLockScreen(
                         appName = stringResource(R.string.app_name),

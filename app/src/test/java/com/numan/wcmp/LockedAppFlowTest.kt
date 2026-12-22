@@ -3,24 +3,36 @@ package com.numan.wcmp
 import android.Manifest
 import android.app.Application
 import android.app.KeyguardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import com.numan.wcmp.data.WcmpRepositoryProvider
+import com.numan.wcmp.data.local.apps.DefaultInstalledAppDataSource
+import com.numan.wcmp.data.local.database.entity.SecurityEventEntity
 import com.numan.wcmp.feature.applock.AppLockActivity
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -119,6 +131,116 @@ class LockedAppFlowTest {
                     compose.onAllNodesWithText(tab)[0].performClick()
                     waitFor(content)
                 }
+        }
+    }
+
+    @Test
+    fun `tabs keep the search, also after WCMP locks and unlocks`() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { lock.unlock() }
+            waitFor("Your apps are not locked")
+            compose.onAllNodesWithText("Apps")[0].performClick()
+            waitFor("Search apps")
+            compose.onNode(hasSetTextAction()).performTextInput("zzz")
+            waitFor("No app called “zzz”")
+
+            compose.onAllNodesWithText("Settings")[0].performClick()
+            waitFor("Privacy policy")
+            compose.onAllNodesWithText("Apps")[0].performClick()
+            waitFor("No app called “zzz”")
+
+            scenario.onActivity { lock.lock() }
+            waitFor("WCMP is locked")
+            compose.onNodeWithText("No app called “zzz”").assertDoesNotExist()
+            scenario.onActivity { lock.unlock() }
+            waitFor("No app called “zzz”")
+        }
+    }
+
+    @Test
+    fun `switching an app off can be undone`() {
+        install("com.example.chat", "Chatter")
+        val apps = WcmpRepositoryProvider.getProtectedAppsRepository(context)
+        fun isLocked() = runBlocking { apps.observeProtectedAppsOnly().first() }.any { it.name == "Chatter" }
+
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { lock.unlock() }
+            waitFor("Your apps are not locked")
+            compose.onAllNodesWithText("Apps")[0].performClick()
+            waitFor("Chatter")
+            compose.onNodeWithText("Chatter").performClick()
+            compose.waitUntil(10_000) {
+                compose.onAllNodes(hasText("Chatter") and isOn()).fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue(isLocked())
+
+            compose.onNodeWithText("Chatter").performClick()
+            waitFor("Chatter now opens without a check")
+            compose.waitUntil(10_000) { !isLocked() }
+
+            compose.onNodeWithText("Undo").performClick()
+            compose.waitUntil(10_000) { isLocked() }
+        }
+    }
+
+    @Test
+    fun `a new try is marked until Activity has been opened`() {
+        val security = WcmpRepositoryProvider.getSecurityRepository(context)
+        val event = SecurityEventEntity(
+            id = "new-try", type = "AUTHENTICATION_FAILED", severity = "HIGH", title = "", description = "",
+            trigger = "", packageName = "com.chat", applicationLabel = "Messages",
+            timestamp = System.currentTimeMillis(), evidenceCount = 0, duration = 0
+        )
+        runBlocking { security.insertSecurityEvent(event) }
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { lock.unlock() }
+                waitFor("1 new try")
+                compose.onNodeWithContentDescription("1 new", useUnmergedTree = true).assertExists()
+
+                compose.onAllNodesWithText("Activity")[0].performClick()
+                waitFor("New")
+                compose.onNodeWithText("Failed to unlock Messages").performClick()
+                waitFor("Delete")
+                scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+                waitFor("New")
+
+                compose.onAllNodesWithText("Home")[0].performClick()
+                waitFor("Latest try")
+            }
+        } finally {
+            runBlocking { security.deleteSecurityEvent(event.id) }
+        }
+    }
+
+    @Test
+    fun `only apps that can be opened are listed`() {
+        install("com.example.chat", "Chatter")
+        shadowOf(context.packageManager).installPackage(PackageInfo().apply {
+            packageName = "com.example.systempart"
+            applicationInfo = ApplicationInfo().apply { packageName = "com.example.systempart" }
+        })
+        val names = DefaultInstalledAppDataSource(context).getInstalledApps().map { it.packageName }
+        assertTrue("com.example.chat" in names)
+        assertFalse("com.example.systempart" in names)
+        assertFalse(context.packageName in names)
+    }
+
+    /** Puts an app with a launcher icon on the pretend phone. */
+    private fun install(packageName: String, label: String) {
+        val component = ComponentName(packageName, "$packageName.Main")
+        val launcher = IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) }
+        shadowOf(context.packageManager).apply {
+            installPackage(PackageInfo().apply {
+                this.packageName = packageName
+                applicationInfo = ApplicationInfo().apply {
+                    this.packageName = packageName
+                    name = label
+                    nonLocalizedLabel = label
+                }
+            })
+            addActivityIfNotPresent(component)
+            addIntentFilterForActivity(component, launcher)
         }
     }
 

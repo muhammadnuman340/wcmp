@@ -1,17 +1,22 @@
 package com.numan.wcmp.feature.home
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -33,6 +38,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -41,11 +49,13 @@ import androidx.compose.ui.unit.dp
 import com.numan.wcmp.R
 import com.numan.wcmp.feature.activity.Attempt
 import com.numan.wcmp.feature.activity.AttemptRow
+import com.numan.wcmp.ui.components.AppIcon
 import com.numan.wcmp.ui.components.ConfirmDialog
 import com.numan.wcmp.ui.components.FilledButton
 import com.numan.wcmp.ui.components.InfoRow
 import com.numan.wcmp.ui.components.LineButton
 import com.numan.wcmp.ui.components.RowDivider
+import com.numan.wcmp.ui.components.RowIcon
 import com.numan.wcmp.ui.components.ScreenEdge
 import com.numan.wcmp.ui.components.SectionTitle
 import com.numan.wcmp.ui.theme.wcmpColors
@@ -60,6 +70,8 @@ fun HomeScreen(
     onAllowCamera: () -> Unit,
     onChooseApps: () -> Unit,
     onOpenAttempt: (Attempt) -> Unit,
+    onOpenActivity: () -> Unit,
+    onAccessHelp: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     var askToTurnOff by rememberSaveable { mutableStateOf(false) }
@@ -95,6 +107,8 @@ fun HomeScreen(
 
         StatusBoard(
             state = state,
+            onChooseApps = onChooseApps,
+            onAccessHelp = onAccessHelp.takeIf { state.status == LockStatus.NEEDS_ACCESS },
             onAction = when (state.status) {
                 LockStatus.ON -> ({ askToTurnOff = true })
                 LockStatus.TURNED_OFF -> onTurnOn
@@ -105,8 +119,15 @@ fun HomeScreen(
         )
 
         if (state.latest != null) {
-            SectionTitle(stringResource(R.string.home_latest))
+            SectionTitle(
+                if (state.newCount > 0) pluralStringResource(R.plurals.home_new, state.newCount, state.newCount)
+                else stringResource(R.string.home_latest)
+            )
             AttemptRow(state.latest, onClick = { onOpenAttempt(state.latest) }, showDay = true)
+        }
+
+        if (state.status == LockStatus.ON || state.latest != null) {
+            WeekStrip(state.week, onOpenActivity)
         }
 
         Setup(state, onSetScreenLock, onAllowAccess, onChooseApps, onAllowCamera)
@@ -129,7 +150,12 @@ fun HomeScreen(
 
 /** The signboard. It is only ever yellow while apps are really being locked. */
 @Composable
-private fun StatusBoard(state: HomeUiState, onAction: () -> Unit) {
+private fun StatusBoard(
+    state: HomeUiState,
+    onAction: () -> Unit,
+    onChooseApps: () -> Unit,
+    onAccessHelp: (() -> Unit)?
+) {
     val isOn = state.status == LockStatus.ON
     val ground by animateColorAsState(
         if (isOn) MaterialTheme.wcmpColors.sign else MaterialTheme.colorScheme.surface,
@@ -153,15 +179,26 @@ private fun StatusBoard(state: HomeUiState, onAction: () -> Unit) {
             )
             .padding(24.dp)
     ) {
-        Icon(
-            painterResource(if (isOn) R.drawable.ic_lock else R.drawable.ic_lock_open),
-            contentDescription = null,
-            tint = ink,
-            modifier = Modifier.size(36.dp)
-        )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Crossfade(isOn, animationSpec = tween(350), label = "lock") { locked ->
+                Icon(
+                    painterResource(if (locked) R.drawable.ic_lock else R.drawable.ic_lock_open),
+                    contentDescription = null,
+                    tint = if (locked) MaterialTheme.wcmpColors.onSign else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(36.dp)
+                )
+            }
+            if (isOn) LineButton(stringResource(R.string.turn_off), onAction, color = ink)
+        }
         Column(
             Modifier
-                .padding(top = 28.dp, bottom = 24.dp)
+                .padding(top = 20.dp, bottom = if (isOn) 14.dp else 24.dp)
                 .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -186,7 +223,7 @@ private fun StatusBoard(state: HomeUiState, onAction: () -> Unit) {
             )
         }
         if (isOn) {
-            LineButton(stringResource(R.string.turn_off), onAction, color = ink)
+            LockedApps(state.lockedApps, ink, onChooseApps)
         } else {
             FilledButton(
                 stringResource(
@@ -200,6 +237,51 @@ private fun StatusBoard(state: HomeUiState, onAction: () -> Unit) {
                 onAction,
                 Modifier.fillMaxWidth()
             )
+            if (onAccessHelp != null) {
+                LineButton(
+                    stringResource(R.string.access_help),
+                    onAccessHelp,
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp),
+                    color = ink
+                )
+            }
+        }
+    }
+}
+
+/** The locked apps at a glance, as many as fit on one line. Opens the list to change them. */
+@Composable
+private fun LockedApps(packageNames: List<String>, ink: Color, onClick: () -> Unit) {
+    val label = stringResource(R.string.home_change_apps)
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label }
+            .heightIn(min = 48.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        // Room for the arrow and a "+12" is always kept free
+        val fits = ((maxWidth - 80.dp) / 46.dp).toInt().coerceAtLeast(1)
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            packageNames.take(fits).forEach { AppIcon(it, size = 38.dp) }
+            if (packageNames.size > fits) {
+                Text(
+                    stringResource(R.string.home_more_apps, packageNames.size - fits),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ink,
+                    modifier = Modifier.clearAndSetSemantics {}
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            RowIcon(R.drawable.ic_chevron_right, tint = ink)
         }
     }
 }

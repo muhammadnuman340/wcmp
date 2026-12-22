@@ -7,6 +7,8 @@ import com.numan.wcmp.data.mapper.toEntity
 import com.numan.wcmp.feature.protectedapps.model.ProtectedApp
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 interface ProtectedAppsRepository {
     fun observeInstalledApps(): Flow<List<ProtectedApp>>
@@ -32,15 +34,16 @@ class DefaultProtectedAppsRepository(
         }
     }
 
-    override suspend fun refreshInstalledApps() {
+    // One refresh at a time. Otherwise a slow one could finish last with an old list
+    // and take out an app that has just been installed.
+    private val refreshing = Mutex()
+
+    override suspend fun refreshInstalledApps() = refreshing.withLock {
         protectedAppDao.syncInstalled(appDataSource.getInstalledApps().map { it.toEntity() })
     }
 
     override suspend fun setProtected(packageName: String, isProtected: Boolean) {
-        val existing = protectedAppDao.observeAppByPackageNameSync(packageName)
-        if (existing != null) {
-            protectedAppDao.updateApp(existing.copy(isProtected = isProtected))
-        }
+        protectedAppDao.setProtected(packageName, isProtected)
     }
 
     override suspend fun setProtected(packageNames: List<String>, isProtected: Boolean) {

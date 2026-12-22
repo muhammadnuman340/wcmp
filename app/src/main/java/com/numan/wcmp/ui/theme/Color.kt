@@ -61,6 +61,9 @@ val WcmpLightColorScheme: ColorScheme = lightColorScheme(
     surfaceContainerHighest = Color(0xFFECECEA),
     outline = Color(0xFF8A8A86),
     outlineVariant = Color(0xFFE2E2DF),
+    inverseSurface = SignInk,
+    inverseOnSurface = Color.White,
+    inversePrimary = Sign,
     error = Color(0xFFC4281D),
     onError = Color.White
 )
@@ -87,6 +90,9 @@ val WcmpDarkColorScheme: ColorScheme = darkColorScheme(
     surfaceContainerHighest = Color(0xFF16284F),
     outline = Color(0xFF7288A8),
     outlineVariant = Color(0xFF1C2F58),
+    inverseSurface = Color(0xFFF5F9FF),
+    inverseOnSurface = SignInk,
+    inversePrimary = SignInk,
     error = Color(0xFFFF9A8F),
     onError = Color(0xFF3B0500)
 )

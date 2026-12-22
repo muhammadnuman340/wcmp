@@ -1,6 +1,7 @@
 package com.numan.wcmp.feature.activity
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
@@ -26,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -43,6 +45,7 @@ fun AttemptScreen(
     attempt: Attempt,
     onBack: () -> Unit,
     onDelete: () -> Unit,
+    onOpenPhoto: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var askToDelete by rememberSaveable { mutableStateOf(false) }
@@ -70,7 +73,7 @@ fun AttemptScreen(
             modifier = Modifier.padding(horizontal = ScreenEdge)
         )
         if (attempt.photoId != null) {
-            Photo(attempt.photoId, Modifier.padding(horizontal = ScreenEdge, vertical = 20.dp))
+            Photo(attempt.photoId, onOpenPhoto, Modifier.padding(horizontal = ScreenEdge, vertical = 20.dp))
         } else if (attempt.isSuspicious) {
             Text(
                 text = stringResource(R.string.attempt_no_photo),
@@ -105,7 +108,7 @@ fun AttemptScreen(
 }
 
 @Composable
-private fun Photo(photoId: String, modifier: Modifier) {
+private fun Photo(photoId: String, onOpen: () -> Unit, modifier: Modifier) {
     val photo by rememberPhoto(photoId, 1600)
     val ready = photo as? PhotoResult.Ready
     val ratio = ready?.image?.let { it.width.toFloat() / it.height } ?: 0.75f
@@ -117,6 +120,12 @@ private fun Photo(photoId: String, modifier: Modifier) {
             .clip(MaterialTheme.shapes.large)
             .background(
                 if (ready != null) Color.Black else MaterialTheme.colorScheme.surfaceVariant
+            )
+            .clickable(
+                enabled = ready != null,
+                onClickLabel = stringResource(R.string.photo_open),
+                role = Role.Button,
+                onClick = onOpen
             ),
         contentAlignment = Alignment.Center
     ) {

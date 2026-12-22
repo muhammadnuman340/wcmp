@@ -28,7 +28,7 @@
 ## 5. Privacy Summary
 - **Network**: Completely offline. No HTTP networking dependencies exist.
 - **Analytics**: Zero telemetry, tracking, or crash reporting SDKs.
-- **Screenshots**: Blocked via `FLAG_SECURE` on sensitive activities and the Compose Vault screen.
+- **Screenshots**: Blocked via `FLAG_SECURE` on sensitive activities and every screen of WCMP itself.
 - **Backups**: Explicitly disabled (`android:allowBackup="false"`).
 - **Logging**: Production source has been scrubbed of all `Log.d` and stack trace leakage.
 

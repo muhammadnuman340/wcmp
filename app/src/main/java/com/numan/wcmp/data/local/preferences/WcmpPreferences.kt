@@ -3,6 +3,7 @@ package com.numan.wcmp.data.local.preferences
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -18,6 +19,7 @@ class WcmpPreferences(private val context: Context) {
         val NOTIFICATION_ALERTS = booleanPreferencesKey("notification_alerts")
         val ANIMATIONS = booleanPreferencesKey("animations")
         val THEME = stringPreferencesKey("theme")
+        val ACTIVITY_SEEN_AT = longPreferencesKey("activity_seen_at")
         val CAMERA_EVIDENCE = booleanPreferencesKey("camera_evidence")
         val AUDIO_EVIDENCE = booleanPreferencesKey("audio_evidence")
         val LOCATION_EVIDENCE = booleanPreferencesKey("location_evidence")
@@ -71,6 +73,12 @@ class WcmpPreferences(private val context: Context) {
     val locationEvidenceEnabled: Flow<Boolean> = context.dataStore.data.map { it[LOCATION_EVIDENCE] ?: true }
     suspend fun setLocationEvidence(enabled: Boolean) {
         context.dataStore.edit { it[LOCATION_EVIDENCE] = enabled }
+    }
+
+    /** When the owner last opened Activity. Anything after that is new to them. */
+    val activitySeenAt: Flow<Long> = context.dataStore.data.map { it[ACTIVITY_SEEN_AT] ?: 0L }
+    suspend fun setActivitySeenAt(time: Long) {
+        context.dataStore.edit { it[ACTIVITY_SEEN_AT] = time }
     }
 
     val theme: Flow<String> = context.dataStore.data.map { it[THEME] ?: "System Default" }

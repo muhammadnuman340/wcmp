@@ -7,6 +7,8 @@ import com.numan.wcmp.feature.vault.model.VaultEvidenceType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneId
 
 class AttemptTest {
 
@@ -54,5 +56,36 @@ class AttemptTest {
     fun `newest first`() {
         val events = listOf(event("a", "AUTHENTICATION_FAILED", 1), event("b", "AUTHENTICATION_SUCCESS", 2))
         assertEquals(listOf("b", "a"), buildAttempts(events, emptyList()).map { it.id })
+    }
+
+    private fun attempt(kind: Attempt.Kind, time: Long) =
+        Attempt("$kind$time", kind, "com.chat", "Messages", time, null)
+
+    @Test
+    fun `only failed tries since the last look count as new`() {
+        val attempts = listOf(
+            attempt(Attempt.Kind.FAILED, 30), attempt(Attempt.Kind.UNLOCKED, 25),
+            attempt(Attempt.Kind.LEFT, 20), attempt(Attempt.Kind.FAILED, 10)
+        )
+        assertEquals(2, attempts.countNew(seenAt = 10))
+        assertEquals(0, attempts.countNew(seenAt = 30))
+    }
+
+    @Test
+    fun `the week counts failed tries by day and ends today`() {
+        val today = LocalDate.of(2026, 3, 2)
+        fun at(day: LocalDate, hour: Int) =
+            day.atTime(hour, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+        val week = listOf(
+            attempt(Attempt.Kind.FAILED, at(today, 9)),
+            attempt(Attempt.Kind.LEFT, at(today, 0)),
+            attempt(Attempt.Kind.UNLOCKED, at(today, 10)),
+            attempt(Attempt.Kind.FAILED, at(today.minusDays(6), 23)),
+            attempt(Attempt.Kind.FAILED, at(today.minusDays(7), 23))
+        ).lastSevenDays(today)
+
+        assertEquals(listOf(1, 0, 0, 0, 0, 0, 2), week.map { it.count })
+        assertEquals(today, week.last().day)
     }
 }

@@ -13,6 +13,9 @@ import com.numan.wcmp.data.repository.SecurityRepository
 import com.numan.wcmp.domain.security.SecurityEngine
 import com.numan.wcmp.domain.security.SecurityEngineState
 import com.numan.wcmp.feature.activity.Attempt
+import com.numan.wcmp.feature.activity.DayTries
+import com.numan.wcmp.feature.activity.countNew
+import com.numan.wcmp.feature.activity.lastSevenDays
 import com.numan.wcmp.feature.activity.observeAttempts
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,14 +28,24 @@ import kotlinx.coroutines.launch
 /** Whether apps are really being locked right now, and if not, what is in the way. */
 enum class LockStatus { ON, TURNED_OFF, NO_SCREEN_LOCK, NEEDS_ACCESS, NO_APPS }
 
-data class PhoneSetup(val hasScreenLock: Boolean, val canUseCamera: Boolean)
+data class PhoneSetup(
+    val hasScreenLock: Boolean,
+    val canUseCamera: Boolean,
+    /** Android 13 and later grey WCMP out in Accessibility settings when it was installed from a file. */
+    val accessMayBeBlocked: Boolean = false
+)
 
 data class HomeUiState(
     val status: LockStatus,
-    val lockedCount: Int = 0,
+    /** Package names, in the order of their app names. */
+    val lockedApps: List<String> = emptyList(),
     val setup: PhoneSetup = PhoneSetup(hasScreenLock = true, canUseCamera = true),
-    val latest: Attempt? = null
-)
+    val latest: Attempt? = null,
+    val newCount: Int = 0,
+    val week: List<DayTries> = emptyList()
+) {
+    val lockedCount: Int get() = lockedApps.size
+}
 
 internal fun lockStatus(
     isTurnedOn: Boolean,
@@ -60,16 +73,20 @@ class HomeViewModel(
     val uiState: StateFlow<HomeUiState?> = combine(
         security.autoProtectionEnabled,
         engine.state,
-        apps.observeProtectedAppsOnly().map { it.size },
-        observeAttempts(security, apps).map { list -> list.firstOrNull { it.isSuspicious } },
+        apps.observeProtectedAppsOnly().map { list ->
+            list.sortedBy { it.name.lowercase() }.map { it.packageName }
+        },
+        combine(observeAttempts(security, apps), security.activitySeenAt, ::Pair),
         setup
-    ) { isTurnedOn, engineState, lockedCount, latest, setup ->
+    ) { isTurnedOn, engineState, lockedApps, (attempts, seenAt), setup ->
         if (isTurnedOn && engineState == SecurityEngineState.STARTING) return@combine null
         HomeUiState(
-            status = lockStatus(isTurnedOn, engineState, lockedCount, setup.hasScreenLock),
-            lockedCount = lockedCount,
+            status = lockStatus(isTurnedOn, engineState, lockedApps.size, setup.hasScreenLock),
+            lockedApps = lockedApps,
             setup = setup,
-            latest = latest
+            latest = attempts.firstOrNull { it.isSuspicious },
+            newCount = attempts.countNew(seenAt),
+            week = attempts.lastSevenDays()
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -97,7 +114,11 @@ class HomeViewModel(
                     WcmpRepositoryProvider.getProtectedAppsRepository(app),
                     WcmpRepositoryProvider.getSecurityEngine(app)
                 ) {
-                    PhoneSetup(DeviceAuth.hasScreenLock(app), PhoneAccess.canUseCamera(app))
+                    PhoneSetup(
+                        hasScreenLock = DeviceAuth.hasScreenLock(app),
+                        canUseCamera = PhoneAccess.canUseCamera(app),
+                        accessMayBeBlocked = PhoneAccess.mayBlockAccessibility(app)
+                    )
                 }
             }
         }

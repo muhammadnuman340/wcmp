@@ -49,13 +49,20 @@ fun rememberPhoto(photoId: String, maxSizePx: Int): State<PhotoResult> {
 }
 
 @Composable
-fun AppIcon(packageName: String, modifier: Modifier = Modifier, size: Dp = 44.dp) {
+fun AppIcon(
+    packageName: String,
+    modifier: Modifier = Modifier,
+    size: Dp = 44.dp,
+    showStandIn: Boolean = true
+) {
     val source = LocalImageSource.current
     val icon = produceState<ImageBitmap?>(null, packageName) { value = source.appIcon(packageName) }.value
     if (icon != null) {
         Image(icon, contentDescription = null, modifier = modifier.size(size))
-    } else {
+    } else if (showStandIn) {
         IconTile(R.drawable.ic_apps, modifier, size)
+    } else {
+        Box(modifier.size(size))
     }
 }
 

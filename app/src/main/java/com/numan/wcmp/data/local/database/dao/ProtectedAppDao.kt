@@ -57,6 +57,10 @@ interface ProtectedAppDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertApps(apps: List<ProtectedAppEntity>)
 
+    /** One step, so it cannot be mixed up with a refresh running at the same time. */
+    @Query("UPDATE protected_apps SET isProtected = :isProtected WHERE packageName = :packageName")
+    suspend fun setProtected(packageName: String, isProtected: Boolean): Int
+
     @Update
     suspend fun updateApp(app: ProtectedAppEntity): Int
 
