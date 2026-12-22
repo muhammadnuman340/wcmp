@@ -6,8 +6,9 @@ Drafts that match the code on this branch. Read them before submitting.
 
 - Accessibility tool for people with disabilities: **No**. Do not set `isAccessibilityTool`.
 - Core feature: App Lock. The service reads the package name of the app on screen so that WCMP can show its lock screen over apps the user chose.
-- Data: package name and time of protected app openings, stored only on the phone. Window text is not read (`canRetrieveWindowContent="false"`).
-- Video to record on a phone: open WCMP, tap Allow access on Home, show the full disclosure, tap Agree, turn WCMP on in Android settings, then open a protected app and show the lock screen. Also show No thanks.
+- Second feature: Watch my phone. Only while the user turns it on, WCMP saves the name and time of every app opened and each phone unlock, so that they can see what happened on their own phone. The disclosure says this. Off by default.
+- Data: package name and time of protected app openings, and of all app openings while Watch my phone is on. Stored only on the phone. Window text is not read (`canRetrieveWindowContent="false"`).
+- Video to record on a phone: open WCMP, tap Allow access on Home, show the full disclosure, tap Agree, turn WCMP on in Android settings, then open a protected app and show the lock screen. Also show No thanks, and turning Watch my phone on, its report, and turning it off.
 - WCMP blocks screen recording (`FLAG_SECURE`), so film the phone with a second device.
 
 ## Foreground service declaration

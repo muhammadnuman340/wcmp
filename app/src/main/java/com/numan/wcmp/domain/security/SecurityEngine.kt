@@ -92,7 +92,10 @@ class SecurityEngine(
             screenOffJob?.cancel()
             screenOffJob = coroutineScope.launch {
                 foregroundMonitor.screenOff.collect {
-                    transitionMutex.withLock { endActiveProtectedSession() }
+                    transitionMutex.withLock {
+                        endActiveProtectedSession()
+                        appLockController?.lockAll()
+                    }
                 }
             }
 
@@ -124,6 +127,12 @@ class SecurityEngine(
             sessionManager?.endSession(SecuritySessionStatus.CANCELLED)
         }
     }
+
+    /** Whether opening this app right now shows the lock screen. */
+    fun isCovered(packageName: String): Boolean =
+        state.value == SecurityEngineState.RUNNING &&
+            cachedProtectedApps.value?.containsKey(packageName) == true &&
+            appLockController?.isUnlocked(packageName) != true
 
     private suspend fun handleForegroundTransition(app: ForegroundApp?) {
         if (app == null) {

@@ -16,7 +16,7 @@
 ## 3. Architecture Summary
 - Clean Architecture (Core, Data, Domain, Feature layers).
 - Jetpack Compose M3 UI.
-- Local Storage: Room Database v5 & DataStore Preferences.
+- Local Storage: Room Database v7 & DataStore Preferences.
 - Coroutines / StateFlow for reactive UI and background IO processing.
 
 ## 4. Security Summary
@@ -33,7 +33,7 @@
 - **Logging**: Production source has been scrubbed of all `Log.d` and stack trace leakage.
 
 ## 6. Automated Test Results
-- **JVM Unit Tests**: 90 passed. They cover encryption, the lock and the ways around it, the app list, the activity log, the real screens, and a picture of every screen.
+- **JVM Unit Tests**: 157 passed. They cover encryption, the lock and the ways around it, Watch my phone, the database upgrade from version 6, the app list, the activity log, the real screens, and a picture of every screen.
 
 ## 7. Build Results
 - **Debug**: `assembleDebug` builds successfully.
@@ -67,7 +67,18 @@ Automated tests cover the lock logic and draw every screen, but not real fingerp
 - [ ] With Settings locked, opening Android settings asks first.
 - [ ] Restart the phone and open a locked app straight away: it asks.
 
+- [ ] Set Lock again to 1 minute. Coming back within a minute does not ask, coming back later does, and turning the screen off always does.
+
+### Watch my phone
+- [ ] Turn it on, turn the screen off, unlock the phone, open two apps, then open WCMP. The report shows the unlock and both apps with sensible times.
+- [ ] Open a locked app without unlocking it. The report says it stayed locked.
+- [ ] Restart the phone while watching. It still says it is watching, and notes what comes after.
+- [ ] Turn Accessibility access off while watching. Home says watching is paused.
+- [ ] Add the quick settings button in Settings and start watching with it.
+- [ ] Leave it on overnight and check the battery use in Android settings.
+
 ### Photos
+- [ ] Save a copy of a photo. It appears in the gallery, in the WCMP folder.
 - [ ] Take a test photo in Settings. It appears in Activity, the right way up.
 - [ ] Fail an unlock twice: a photo appears with the right app and time.
 - [ ] Open a locked app and go back: a photo appears.

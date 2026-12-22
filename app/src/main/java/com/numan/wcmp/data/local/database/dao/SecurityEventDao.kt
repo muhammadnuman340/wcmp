@@ -34,6 +34,9 @@ interface SecurityEventDao {
     @Query("DELETE FROM security_events WHERE id = :id")
     suspend fun deleteEvent(id: String): Int
 
+    @Query("DELETE FROM security_events WHERE timestamp < :time")
+    suspend fun deleteEventsBefore(time: Long): Int
+
     @Query("DELETE FROM security_events")
     suspend fun deleteAllEvents(): Int
 }

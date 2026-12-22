@@ -45,6 +45,9 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.checkRoboAccessibility
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckPreset
 import com.numan.wcmp.R
+import com.numan.wcmp.domain.watch.WatchMoment
+import com.numan.wcmp.domain.watch.WatchReport
+import com.numan.wcmp.feature.activity.ActivityFilter
 import com.numan.wcmp.feature.activity.ActivityScreen
 import com.numan.wcmp.feature.activity.Attempt
 import com.numan.wcmp.feature.activity.AttemptScreen
@@ -62,6 +65,7 @@ import com.numan.wcmp.feature.protectedapps.model.ProtectedApp
 import com.numan.wcmp.feature.protectedapps.model.ProtectedAppCategory
 import com.numan.wcmp.feature.settings.SettingsScreen
 import com.numan.wcmp.feature.settings.SettingsUiState
+import com.numan.wcmp.feature.watch.ReportScreen
 import com.numan.wcmp.feature.welcome.WelcomeScreen
 import com.numan.wcmp.ui.components.ImageSource
 import com.numan.wcmp.ui.components.LocalImageSource
@@ -121,7 +125,8 @@ class ScreenshotTest {
 
     private val lockedApps = listOf("bank", "gallery", "chat")
     private val on = HomeUiState(
-        LockStatus.ON, lockedApps, latest = attempts[0], newCount = 2, week = attempts.lastSevenDays(), photoCount = 3
+        LockStatus.ON, lockedApps, latest = attempts[0], newCount = 2, week = attempts.lastSevenDays(), photoCount = 3,
+        canWatch = true
     )
     private val quiet = HomeUiState(LockStatus.ON, lockedApps, week = emptyList<Attempt>().lastSevenDays())
 
@@ -136,6 +141,44 @@ class ScreenshotTest {
     @Test fun home_off() = shoot("home-off") {
         Tabs(Tab.HOME) { Home(on.copy(status = LockStatus.TURNED_OFF, newCount = 0)) }
     }
+    private val report = WatchReport(
+        id = 1,
+        startedAt = time(0, 13, 5),
+        endedAt = time(0, 14, 40),
+        moments = listOf(
+            WatchMoment(1, WatchMoment.Kind.UNLOCK, null, null, time(0, 13, 20), null),
+            WatchMoment(2, WatchMoment.Kind.APP, "gallery", "Gallery", time(0, 13, 21), 6 * 60_000L),
+            WatchMoment(3, WatchMoment.Kind.STAYED_LOCKED, "chat", "Messages", time(0, 13, 28), 9_000L),
+            WatchMoment(4, WatchMoment.Kind.APP, "maps", "Maps", time(0, 13, 29), 20_000L),
+            WatchMoment(5, WatchMoment.Kind.UNLOCK, null, null, time(0, 14, 2), null),
+            WatchMoment(6, WatchMoment.Kind.APP, "clock", "Clock", time(0, 14, 2), 71 * 60_000L)
+        )
+    )
+    private val runningReport = report.copy(endedAt = null)
+
+    @Test fun home_watching() = shoot("home-watching") { Tabs(Tab.HOME) { Home(on.copy(watch = runningReport)) } }
+    @Test fun home_watching_light() = shoot("home-watching-light", dark = false) {
+        Tabs(Tab.HOME) { Home(on.copy(watch = runningReport)) }
+    }
+    @Test fun home_watching_blind() = shoot("home-watching-blind") {
+        Tabs(Tab.HOME) { Home(on.copy(status = LockStatus.NEEDS_ACCESS, watch = runningReport, canWatch = false)) }
+    }
+    @Test fun report() = shoot("report") { Tabs(Tab.HOME) { ReportScreen(report, {}, {}, {}) } }
+    @Test fun report_light() = shoot("report-light", dark = false) { Tabs(Tab.HOME) { ReportScreen(report, {}, {}, {}) } }
+    @Test fun report_running() = shoot("report-running") { Tabs(Tab.HOME) { ReportScreen(runningReport, {}, {}, {}) } }
+    @Test fun report_empty() = shoot("report-empty") {
+        Tabs(Tab.HOME) { ReportScreen(report.copy(moments = emptyList()), {}, {}, {}) }
+    }
+    @Test fun report_large_text() = shoot("report-large-text", fontScale = 2f) {
+        Tabs(Tab.HOME) { ReportScreen(report, {}, {}, {}) }
+    }
+    @Test fun photos() = shoot("photos") { Tabs(Tab.ACTIVITY) { Activity(filter = ActivityFilter.PHOTOS) } }
+    @Test fun reports() = shoot("reports") {
+        Tabs(Tab.ACTIVITY) { Activity(filter = ActivityFilter.REPORTS, reports = listOf(report, report.copy(id = 2, moments = emptyList()))) }
+    }
+    @Test fun reports_empty() = shoot("reports-empty") { Tabs(Tab.ACTIVITY) { Activity(filter = ActivityFilter.REPORTS) } }
+    @Test fun welcome_4() = shoot("welcome-4") { WelcomeScreen({}, startPage = 3) }
+
     @Test fun home_quiet() = shoot("home-quiet") { Tabs(Tab.HOME, new = 0) { Home(quiet) } }
     @Test fun home_access_blocked() = shoot("home-access-blocked") {
         Tabs(Tab.HOME, new = 0) {
@@ -157,13 +200,13 @@ class ScreenshotTest {
     @Test fun apps_light() = shoot("apps-light", dark = false) {
         Tabs(Tab.APPS) { AppsScreen(AppsUiState(apps), { _, _ -> }, {}) }
     }
-    @Test fun activity() = shoot("activity") { Tabs(Tab.ACTIVITY) { ActivityScreen(attempts, {}, newSince = time(0, 9, 0)) } }
+    @Test fun activity() = shoot("activity") { Tabs(Tab.ACTIVITY) { Activity() } }
     @Test fun activity_light() = shoot("activity-light", dark = false) {
-        Tabs(Tab.ACTIVITY) { ActivityScreen(attempts, {}, newSince = time(0, 9, 0)) }
+        Tabs(Tab.ACTIVITY) { Activity() }
     }
-    @Test fun activity_empty() = shoot("activity-empty") { Tabs(Tab.ACTIVITY) { ActivityScreen(emptyList(), {}) } }
-    @Test fun attempt() = shoot("attempt") { Tabs(Tab.ACTIVITY) { AttemptScreen(attempts[0], {}, {}, {}) } }
-    @Test fun attempt_no_photo() = shoot("attempt-no-photo") { Tabs(Tab.ACTIVITY) { AttemptScreen(attempts[3], {}, {}, {}) } }
+    @Test fun activity_empty() = shoot("activity-empty") { Tabs(Tab.ACTIVITY) { Activity(entries = emptyList()) } }
+    @Test fun attempt() = shoot("attempt") { Tabs(Tab.ACTIVITY) { AttemptScreen(attempts[0], {}, {}, {}, {}) } }
+    @Test fun attempt_no_photo() = shoot("attempt-no-photo") { Tabs(Tab.ACTIVITY) { AttemptScreen(attempts[3], {}, {}, {}, {}) } }
     @Test fun settings() = shoot("settings") { Tabs(Tab.SETTINGS) { Settings() } }
     @Test fun settings_light() = shoot("settings-light", dark = false) { Tabs(Tab.SETTINGS) { Settings() } }
     @Test fun lock() = shoot("lock") { Lock("Messages", LockPrompt.WAITING) }
@@ -178,7 +221,7 @@ class ScreenshotTest {
         Tabs(Tab.APPS) { AppsScreen(AppsUiState(apps), { _, _ -> }, {}) }
     }
     @Test fun activity_large_text() = shoot("activity-large-text", fontScale = 2f) {
-        Tabs(Tab.ACTIVITY) { ActivityScreen(attempts, {}, newSince = time(0, 9, 0)) }
+        Tabs(Tab.ACTIVITY) { Activity() }
     }
     @Test fun settings_large_text() = shoot("settings-large-text", fontScale = 2f) {
         Tabs(Tab.SETTINGS) { Settings() }
@@ -212,7 +255,7 @@ class ScreenshotTest {
     @Test fun welcome_3() = shoot("welcome-3") { WelcomeScreen({}, startPage = 2) }
     @Test fun welcome_large_text() = shoot("welcome-large-text", fontScale = 2f) { WelcomeScreen({}) }
     @Test fun attempt_light() = shoot("attempt-light", dark = false) {
-        Tabs(Tab.ACTIVITY) { AttemptScreen(attempts[0], {}, {}, {}) }
+        Tabs(Tab.ACTIVITY) { AttemptScreen(attempts[0], {}, {}, {}, {}) }
     }
     @Test fun wcmp_locked_large_text() = shoot("wcmp-locked-large-text", fontScale = 2f) {
         AppLockScreen("WCMP", LockPrompt.WAITING, {}, {}, {})
@@ -261,10 +304,17 @@ class ScreenshotTest {
 
     @Composable
     private fun Home(state: HomeUiState, onAccessHelp: (() -> Unit)? = null) =
-        HomeScreen(state, {}, {}, {}, {}, {}, {}, {}, {}, {}, onAccessHelp)
+        HomeScreen(state, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, onAccessHelp)
 
     @Composable
-    private fun Settings() = SettingsScreen(SettingsUiState(), {}, {}, {}, {}, {}, {})
+    private fun Activity(
+        entries: List<Attempt> = attempts,
+        filter: ActivityFilter = ActivityFilter.NOT_UNLOCKED,
+        reports: List<WatchReport> = emptyList()
+    ) = ActivityScreen(entries, reports, filter, {}, {}, {}, newSince = time(0, 9, 0))
+
+    @Composable
+    private fun Settings() = SettingsScreen(SettingsUiState(), {}, {}, {}, {}, {}, {}, {}, {}, {})
 
     @Composable
     private fun Lock(name: String, prompt: LockPrompt) = AppLockScreen(name, prompt, {}, {}, {}, packageName = name)

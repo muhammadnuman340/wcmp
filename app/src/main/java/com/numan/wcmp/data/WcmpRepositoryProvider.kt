@@ -2,12 +2,12 @@ package com.numan.wcmp.data
 
 import android.content.Context
 import android.os.SystemClock
-import com.numan.wcmp.core.security.WcmpLock
-import com.numan.wcmp.core.security.evidence.PhotoStore
+import com.numan.wcmp.core.apps.openableAppName
 import com.numan.wcmp.core.evidence.AndroidCameraCaptureStrategy
 import com.numan.wcmp.core.monitoring.AccessibilityForegroundMonitor
-import com.numan.wcmp.core.security.evidence.DefaultEvidenceKeyManager
+import com.numan.wcmp.core.security.WcmpLock
 import com.numan.wcmp.core.security.evidence.EncryptedEvidenceStorage
+import com.numan.wcmp.core.security.evidence.PhotoStore
 import com.numan.wcmp.data.local.apps.DefaultInstalledAppDataSource
 import com.numan.wcmp.data.local.database.WcmpDatabaseProvider
 import com.numan.wcmp.data.local.preferences.WcmpPreferences
@@ -25,10 +25,12 @@ import com.numan.wcmp.domain.protection.DefaultAppLockPresenter
 import com.numan.wcmp.domain.security.SecurityEngine
 import com.numan.wcmp.domain.security.SecurityEventProcessor
 import com.numan.wcmp.domain.security.SecuritySessionManager
+import com.numan.wcmp.domain.watch.PhoneWatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 object WcmpRepositoryProvider {
 
@@ -53,6 +55,13 @@ object WcmpRepositoryProvider {
 
     @Volatile
     private var evidenceCaptureCoordinator: EvidenceCaptureCoordinator? = null
+
+    @Volatile
+    private var phoneWatcher: PhoneWatcher? = null
+
+    /** 0, the strictest, until the owner's choice has been read. */
+    @Volatile
+    private var relockAfterMillis = 0L
 
     @Volatile
     private var securitySessionManager: SecuritySessionManager? = null
@@ -98,9 +107,13 @@ object WcmpRepositoryProvider {
                 presenter = DefaultAppLockPresenter(appContext),
                 evidenceCoordinator = getEvidenceCaptureCoordinator(appContext),
                 coroutineScope = sharedSupervisorScope,
-                sessionManager = getSecuritySessionManager()
+                sessionManager = getSecuritySessionManager(),
+                relockAfterMillis = { relockAfterMillis },
+                onUnlocked = AccessibilityForegroundMonitor::onLockedAppOpened
             ).also {
                 appLockController = it
+                val delay = getSecurityRepository(appContext).relockDelay
+                sharedSupervisorScope.launch { delay.collect { relockAfterMillis = it.millis } }
             }
         }
     }
@@ -123,6 +136,27 @@ object WcmpRepositoryProvider {
             }
         }
     }
+
+    fun getPhoneWatcher(context: Context): PhoneWatcher {
+        val appContext = context.applicationContext
+        return phoneWatcher ?: synchronized(this) {
+            phoneWatcher ?: PhoneWatcher(
+                events = AccessibilityForegroundMonitor.events,
+                dao = WcmpDatabaseProvider.getDatabase(appContext).watchDao(),
+                scope = sharedSupervisorScope,
+                appName = { openableAppName(appContext, it) },
+                isCovered = getSecurityEngine(appContext)::isCovered
+            ).also {
+                phoneWatcher = it
+            }
+        }
+    }
+
+    fun getActivityCleaner(context: Context) = ActivityCleaner(
+        getSecurityRepository(context),
+        { getPhotoStore(context).delete(it) },
+        WcmpDatabaseProvider.getDatabase(context.applicationContext).watchDao()
+    )
 
     fun setProtectedAppsRepositoryForTest(repo: ProtectedAppsRepository?) {
         synchronized(this) {

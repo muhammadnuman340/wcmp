@@ -26,15 +26,22 @@ class AppLockController(
     private val presenter: AppLockPresenter,
     private val evidenceCoordinator: EvidenceCaptureCoordinator,
     private val coroutineScope: CoroutineScope,
-    private val sessionManager: SecuritySessionManager? = null
+    private val sessionManager: SecuritySessionManager? = null,
+    /** How long an app stays open to come back to after leaving it. */
+    private val relockAfterMillis: () -> Long = { 0L },
+    private val onUnlocked: (packageName: String) -> Unit = {},
+    // Not the clock on the wall, which someone could turn back
+    private val now: () -> Long = { System.nanoTime() / 1_000_000 }
 ) {
     private val _state = MutableStateFlow(AppLockState.WAITING_FOR_PROTECTED_APP)
     val state: StateFlow<AppLockState> = _state.asStateFlow()
 
     private val sessionMutex = Mutex()
 
-    @Volatile
-    private var currentSession: AppLockSession? = null
+    /** Until when each unlocked app may be opened without asking. */
+    private val unlockedUntil = ConcurrentHashMap<String, Long>()
+
+    fun isUnlocked(packageName: String): Boolean = unlockedUntil[packageName]?.let { now() < it } == true
 
     private val appLabels = ConcurrentHashMap<String, String>()
 
@@ -47,10 +54,12 @@ class AppLockController(
                     packageName = app.packageName,
                     isProtected = true,
                     isAppLockEnabled = isAppLockEnabled,
-                    currentSession = currentSession
+                    currentSession = if (isUnlocked(app.packageName)) AppLockSession(app.packageName) else null
                 )
                 when (decision) {
                     AppLockDecision.Allow -> {
+                        // Back in time, so the countdown stops until it is left again
+                        if (isUnlocked(app.packageName)) unlockedUntil[app.packageName] = WHILE_OPEN
                         _state.value = AppLockState.UNLOCKED
                     }
                     AppLockDecision.RequireAuthentication -> {
@@ -66,21 +75,24 @@ class AppLockController(
     }
 
     fun onProtectedAppLeft(packageName: String) {
-        coroutineScope.launch {
-            sessionMutex.withLock {
-                if (currentSession?.packageName == packageName) {
-                    currentSession = null
-                    _state.value = AppLockState.WAITING_FOR_PROTECTED_APP
-                }
-            }
-        }
+        if (unlockedUntil[packageName] != WHILE_OPEN) return
+        val delay = relockAfterMillis()
+        if (delay > 0) unlockedUntil[packageName] = now() + delay else unlockedUntil.remove(packageName)
+        _state.value = AppLockState.WAITING_FOR_PROTECTED_APP
+    }
+
+    /** Every app asks again, whatever delay was chosen. Called when the screen turns off. */
+    fun lockAll() {
+        unlockedUntil.clear()
+        _state.value = AppLockState.WAITING_FOR_PROTECTED_APP
     }
 
     fun onAuthenticationCompleted(packageName: String, result: AuthenticationResult) {
         if (result == AuthenticationResult.SUCCESS) {
             // Set before the lock screen closes. Otherwise the app coming back would be locked again.
-            currentSession = AppLockSession(packageName = packageName)
+            unlockedUntil[packageName] = WHILE_OPEN
             _state.value = AppLockState.UNLOCKED
+            onUnlocked(packageName)
         }
         coroutineScope.launch {
             val sessionId = sessionManager?.currentSession?.value?.sessionId
@@ -201,5 +213,9 @@ class AppLockController(
                 }
             }
         }
+    }
+
+    private companion object {
+        const val WHILE_OPEN = Long.MAX_VALUE
     }
 }

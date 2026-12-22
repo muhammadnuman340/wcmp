@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">WCMP</string>
     <string name="full_name">Who Checked My Phone</string>
+    <string name="slogan">Your Privacy, Our Priority</string>
 
     <!-- Tabs -->
     <string name="tab_home">Home</string>
@@ -31,6 +32,8 @@
     <string name="welcome_lock_body">Lock the apps you care about. They only open with your fingerprint, face or PIN, and WCMP writes down every try.</string>
     <string name="welcome_photo_title">See who it was</string>
     <string name="welcome_photo_body">When someone fails to unlock an app, the front camera can take their photo. You decide if that\'s on.</string>
+    <string name="welcome_watch_title">See what they opened</string>
+    <string name="welcome_watch_body">Leaving your phone? Turn on Watch my phone. You\'ll get a list of each unlock and every app that was opened.</string>
     <string name="welcome_private_title">It stays on your phone</string>
     <string name="welcome_private_body">Photos are encrypted. WCMP has no account, no ads and no internet access, so it can\'t send them anywhere.</string>
     <string name="welcome_next">Next</string>
@@ -93,6 +96,50 @@
     <string name="setup_camera">Allow the camera</string>
     <string name="setup_camera_body">Optional. Takes a photo when someone fails to unlock an app.</string>
 
+    <!-- Watch my phone -->
+    <string name="watch_tile">Watch my phone</string>
+    <string name="watch_off_title">Leaving your phone?</string>
+    <string name="watch_off_body">WCMP can note each unlock and every app that\'s opened until you\'re back.</string>
+    <string name="watch_start">Watch my phone</string>
+    <string name="watch_on_title">Watching since %1$s</string>
+    <string name="watch_blind_title">Watching is paused</string>
+    <string name="watch_blind_body">Accessibility access is off, so WCMP can\'t see which apps are opened.</string>
+    <string name="watch_open">See the report</string>
+    <string name="watch_stop">Stop watching</string>
+    <string name="watch_stop_short">Stop</string>
+    <string name="watch_nothing">Nothing has happened.</string>
+    <plurals name="watch_unlocks">
+        <item quantity="one">Unlocked %d time.</item>
+        <item quantity="other">Unlocked %d times.</item>
+    </plurals>
+    <plurals name="watch_apps">
+        <item quantity="one">%d app opened.</item>
+        <item quantity="other">%d apps opened.</item>
+    </plurals>
+    <plurals name="watch_locked">
+        <item quantity="one">%d try stayed locked.</item>
+        <item quantity="other">%d tries stayed locked.</item>
+    </plurals>
+    <string name="watch_period">%1$s to %2$s</string>
+    <string name="watch_under_minute">under a minute</string>
+    <string name="watch_minutes">%1$d min</string>
+    <string name="watch_hours">%1$d h %2$d min</string>
+    <string name="report_title">While you were away</string>
+    <string name="report_running">Watching now</string>
+    <string name="report_unlocks">Unlocks</string>
+    <string name="report_apps">Apps opened</string>
+    <string name="report_locked">Stayed locked</string>
+    <string name="report_order">What happened</string>
+    <string name="report_empty">Your phone wasn\'t unlocked and no app was opened.</string>
+    <string name="report_note">Your own last unlock is left out. WCMP can\'t tell who used the phone, only what was opened.</string>
+    <string name="report_delete">Delete this report</string>
+    <string name="report_delete_title">Delete this report?</string>
+    <string name="report_delete_body">It will be gone for good.</string>
+    <string name="moment_unlocked">Phone unlocked</string>
+    <string name="moment_opened">%1$s opened</string>
+    <string name="moment_locked">%1$s stayed locked</string>
+    <string name="moment_time_and_length">%1$s, %2$s</string>
+
     <!-- Apps -->
     <string name="apps_search">Search apps</string>
     <string name="clear_search">Clear search</string>
@@ -113,8 +160,14 @@
     <string name="lock_settings_action">Lock settings</string>
 
     <!-- Activity -->
-    <string name="activity_not_unlocked">Not unlocked</string>
-    <string name="activity_everything">Everything</string>
+    <string name="activity_not_unlocked">Tries</string>
+    <string name="activity_everything">All</string>
+    <string name="activity_photos">Photos</string>
+    <string name="activity_reports">Reports</string>
+    <string name="photos_empty_title">No photos yet</string>
+    <string name="photos_empty_body">When someone can\'t unlock one of your apps, their photo will be here.</string>
+    <string name="reports_empty_title">No reports yet</string>
+    <string name="reports_empty_body">Turn on Watch my phone on Home before you leave your phone somewhere.</string>
     <string name="activity_new">New</string>
     <plurals name="activity_new_count">
         <item quantity="one">%d new</item>
@@ -137,12 +190,25 @@
     <string name="photo_open">See it full screen</string>
     <string name="photo_zoom_in">Zoom in</string>
     <string name="photo_zoom_out">Zoom out</string>
+    <string name="photo_save">Save a copy</string>
+    <string name="photo_save_title">Save a copy to your gallery?</string>
+    <string name="photo_save_body">The copy isn\'t encrypted, so anyone who opens your gallery can see it. It may also be backed up by your photo app. The original stays in WCMP.</string>
+    <string name="photo_saved">Saved in Pictures, in the WCMP folder</string>
+    <string name="photo_not_saved">The photo couldn\'t be saved</string>
     <string name="photo_unreadable">This photo can\'t be opened. Its file is missing or was changed.</string>
     <string name="delete_one_title">Delete this entry?</string>
     <string name="delete_one_with_photo">The entry and its photo will be gone for good.</string>
     <string name="delete_one_body">The entry will be gone for good.</string>
 
     <!-- Settings -->
+    <string name="settings_lock">App Lock</string>
+    <string name="settings_relock">Lock again</string>
+    <string name="relock_body">How long an app stays open to come back to. It always locks when the screen turns off.</string>
+    <string name="relock_right_away">As soon as I leave the app</string>
+    <string name="relock_one_minute">1 minute after I leave it</string>
+    <string name="relock_five_minutes">5 minutes after I leave it</string>
+    <string name="settings_tile">Add a quick settings button</string>
+    <string name="settings_tile_body">Start Watch my phone with one tap</string>
     <string name="settings_photos">Photos</string>
     <string name="settings_take_photos">Photo after a failed unlock</string>
     <string name="settings_take_photos_body">Also when someone leaves without unlocking</string>
@@ -158,10 +224,17 @@
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="settings_your_data">Your data</string>
+    <string name="settings_keep">Keep activity</string>
+    <string name="keep_body">Older entries, photos and reports are deleted by themselves.</string>
+    <string name="keep_forever">Until I delete it</string>
+    <string name="keep_days">For %1$d days</string>
+    <string name="keep_confirm_title">Delete older activity?</string>
+    <string name="keep_confirm_body">Everything older than %1$d days is deleted for good now, and again every day.</string>
+    <string name="keep_confirm">Delete older</string>
     <string name="settings_delete_all">Delete all activity</string>
-    <string name="settings_delete_all_body">Every entry and photo on this phone</string>
+    <string name="settings_delete_all_body">Every entry, photo and report on this phone</string>
     <string name="delete_all_title">Delete all activity?</string>
-    <string name="delete_all_body">Every entry and photo will be gone for good. Your locked apps stay locked.</string>
+    <string name="delete_all_body">Every entry, photo and report will be gone for good, and Watch my phone stops. Your locked apps stay locked.</string>
     <string name="delete_all_confirm">Delete all</string>
     <string name="settings_accessibility">Accessibility access</string>
     <string name="settings_accessibility_body">What WCMP uses it for, and where to turn it off</string>
@@ -172,11 +245,11 @@
     <string name="settings_licences">Font and icon licences</string>
 
     <!-- Google Play disclosures. Keep in step with docs/play-store. -->
-    <string name="accessibility_service_description">WCMP uses this service to securely detect when a protected application is launched, enabling App Lock capabilities. It does not collect text or passwords.</string>
+    <string name="accessibility_service_description">WCMP uses this service to see which app is open. It needs this to lock the apps you choose and, only while you turn on Watch my phone, to note which apps are opened. It does not read text or passwords.</string>
     <string name="accessibility_disclosure_title">Allow Accessibility access?</string>
-    <string name="accessibility_disclosure_body">WCMP uses the AccessibilityService API to see which app is open on your screen. It needs this to show the lock screen when someone opens an app you chose to protect.\n\nWhat it accesses: the name of the app currently on screen. When you open a protected app, WCMP saves the app name and time in your activity log on this phone.\n\nWhat it does not do: it does not read text, messages or passwords, and it does not tap or type for you. WCMP does not send this data anywhere.\n\nIf you agree, Android settings will open. Find WCMP in the list and turn it on. You can turn it off there at any time, but App Lock will stop working.</string>
+    <string name="accessibility_disclosure_body">WCMP uses the AccessibilityService API to see which app is open on your screen. It needs this to show the lock screen when someone opens an app you chose to protect, and for Watch my phone.\n\nWhat it accesses: the name of the app currently on screen. When you open a protected app, WCMP saves the app name and time in your activity log on this phone. While you have Watch my phone turned on, it also saves the name and time of every app that is opened and each time the phone is unlocked.\n\nWhat it does not do: it does not read text, messages or passwords, and it does not tap or type for you. WCMP does not send this data anywhere.\n\nIf you agree, Android settings will open. Find WCMP in the list and turn it on. You can turn it off there at any time, but App Lock will stop working.</string>
     <string name="accessibility_disclosure_agree">Agree</string>
     <string name="accessibility_disclosure_decline">No thanks</string>
     <string name="privacy_policy_title">Privacy policy</string>
-    <string name="privacy_policy_body">WCMP is made by NumanX Studio. It keeps your data on your phone. It has no account, ads or analytics, and we never receive your data.\n\nApp activity: with Accessibility access, WCMP sees which app is on screen so it can lock the apps you choose. It logs when protected apps are opened and whether unlocking worked. It does not read text or passwords.\n\nInstalled apps: WCMP lists the apps you can launch so that you can choose which to protect.\n\nCamera: if you allow it, WCMP takes a front camera photo when unlocking a protected app fails or is cancelled, or when you ask it to.\n\nStorage: photos are encrypted with a key held by Android Keystore. The activity log is kept in the app\'s private storage. Nothing is included in Android backups.\n\nDeleting data: you can delete single entries in Activity, or all of them in Settings. Uninstalling WCMP deletes everything.\n\nPermissions: every permission is optional and can be removed in Android settings.\n\nUse WCMP only on a phone that you own. Laws on taking photos of other people differ by country.\n\nContact: numanxstudio@gmail.com</string>
+    <string name="privacy_policy_body">WCMP is made by NumanX Studio. It keeps your data on your phone. It has no account, ads or analytics, and we never receive your data.\n\nApp activity: with Accessibility access, WCMP sees which app is on screen so it can lock the apps you choose. It logs when protected apps are opened and whether unlocking worked. It does not read text or passwords.\n\nWatch my phone: only while you turn this on, WCMP saves each time the phone is unlocked, and the name, time and length of use of every app that is opened. It stops when you turn it off.\n\nInstalled apps: WCMP lists the apps you can launch so that you can choose which to protect.\n\nCamera: if you allow it, WCMP takes a front camera photo when unlocking a protected app fails or is cancelled, or when you ask it to. If you save a copy of a photo to your gallery, that copy is not encrypted and other apps can see it.\n\nStorage: photos are encrypted with a key held by Android Keystore. The activity log is kept in the app\'s private storage. Nothing is included in Android backups.\n\nDeleting data: you can delete single entries in Activity, or all of them in Settings. You can also have WCMP delete old activity by itself. Uninstalling WCMP deletes everything except photo copies in your gallery.\n\nPermissions: every permission is optional and can be removed in Android settings.\n\nUse WCMP only on a phone that you own. Laws on taking photos of other people differ by country.\n\nContact: numanxstudio@gmail.com</string>
 </resources>

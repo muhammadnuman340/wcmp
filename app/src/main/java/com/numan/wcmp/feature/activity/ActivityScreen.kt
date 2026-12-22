@@ -1,13 +1,19 @@
 package com.numan.wcmp.feature.activity
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,23 +27,25 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.numan.wcmp.R
+import com.numan.wcmp.domain.watch.WatchReport
+import com.numan.wcmp.feature.watch.ReportRow
 import com.numan.wcmp.ui.art.Shield
 import com.numan.wcmp.ui.components.AppIcon
 import com.numan.wcmp.ui.components.CardGroup
 import com.numan.wcmp.ui.components.Choice
+import com.numan.wcmp.ui.components.GridPhoto
 import com.numan.wcmp.ui.components.IconTile
 import com.numan.wcmp.ui.components.InfoRow
 import com.numan.wcmp.ui.components.NeonFill
@@ -49,17 +57,34 @@ import com.numan.wcmp.ui.theme.NeonInk
 import com.numan.wcmp.ui.theme.balanced
 import com.numan.wcmp.ui.theme.wcmpColors
 
+enum class ActivityFilter(@StringRes val label: Int) {
+    NOT_UNLOCKED(R.string.activity_not_unlocked),
+    PHOTOS(R.string.activity_photos),
+    REPORTS(R.string.activity_reports),
+    EVERYTHING(R.string.activity_everything)
+}
+
 @Composable
 fun ActivityScreen(
     attempts: List<Attempt>?,
+    reports: List<WatchReport>,
+    filter: ActivityFilter,
+    onFilter: (ActivityFilter) -> Unit,
     onOpen: (Attempt) -> Unit,
+    onOpenReport: (WatchReport) -> Unit,
     modifier: Modifier = Modifier,
     newSince: Long = Long.MAX_VALUE,
     listState: LazyListState = rememberLazyListState()
 ) {
-    var showAll by rememberSaveable { mutableStateOf(false) }
-    val shown = remember(attempts, showAll) {
-        attempts.orEmpty().filter { showAll || it.isSuspicious || it.kind == Attempt.Kind.TEST_PHOTO }
+    val shown = remember(attempts, filter) {
+        attempts.orEmpty().filter {
+            when (filter) {
+                ActivityFilter.NOT_UNLOCKED -> it.isSuspicious || it.kind == Attempt.Kind.TEST_PHOTO
+                ActivityFilter.PHOTOS -> it.photoId != null
+                ActivityFilter.REPORTS -> false
+                ActivityFilter.EVERYTHING -> true
+            }
+        }
     }
     val byDay = remember(shown) { shown.groupBy { it.day() } }
 
@@ -71,33 +96,41 @@ fun ActivityScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Choice(stringResource(R.string.activity_not_unlocked), !showAll) { showAll = false }
-                Choice(stringResource(R.string.activity_everything), showAll) { showAll = true }
+                ActivityFilter.entries.forEach { choice ->
+                    Choice(stringResource(choice.label), choice == filter) { onFilter(choice) }
+                }
             }
+        }
+        if (filter == ActivityFilter.REPORTS) {
+            if (reports.isEmpty()) {
+                item { Empty(stringResource(R.string.reports_empty_title), stringResource(R.string.reports_empty_body)) }
+            } else {
+                item { Spacer(Modifier.height(18.dp)) }
+            }
+            items(reports, key = { "report-${it.id}" }) { report ->
+                CardGroup(Modifier.animateItem().padding(bottom = 10.dp)) {
+                    ReportRow(report, onClick = { onOpenReport(report) })
+                }
+            }
+            return@LazyColumn
         }
         if (attempts != null && shown.isEmpty()) {
             item {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = ScreenEdge + 10.dp, vertical = 32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Shield(Modifier.width(150.dp))
-                    Text(
-                        stringResource(R.string.activity_empty_title),
-                        style = MaterialTheme.typography.headlineSmall.balanced,
-                        textAlign = TextAlign.Center
-                    )
-                    Text(
-                        stringResource(R.string.activity_empty_body),
-                        style = MaterialTheme.typography.bodyLarge.balanced,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
+                if (filter == ActivityFilter.PHOTOS) {
+                    Empty(stringResource(R.string.photos_empty_title), stringResource(R.string.photos_empty_body))
+                } else {
+                    Empty(stringResource(R.string.activity_empty_title), stringResource(R.string.activity_empty_body))
                 }
             }
+        }
+        if (filter == ActivityFilter.PHOTOS) {
+            byDay.forEach { (day, list) ->
+                item(key = day.toString()) { SectionTitle(dayName(day)) }
+                items(list.chunked(PHOTOS_PER_ROW), key = { row -> "photos-${row.first().id}" }) { row ->
+                    PhotoGridRow(row, onOpen)
+                }
+            }
+            return@LazyColumn
         }
         byDay.forEach { (day, list) ->
             item(key = day.toString()) { SectionTitle(dayName(day)) }
@@ -140,6 +173,52 @@ fun AttemptRow(
             }
         }
     )
+}
+
+private const val PHOTOS_PER_ROW = 3
+
+@Composable
+private fun PhotoGridRow(row: List<Attempt>, onOpen: (Attempt) -> Unit) {
+    Row(
+        Modifier
+            .padding(horizontal = ScreenEdge)
+            .padding(bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        row.forEach { attempt ->
+            val description = stringResource(R.string.day_and_time, attempt.title(), attempt.clock())
+            GridPhoto(
+                attempt.photoId.orEmpty(),
+                Modifier
+                    .weight(1f)
+                    .aspectRatio(1f)
+                    .clip(MaterialTheme.shapes.medium)
+                    .clickable(role = Role.Button) { onOpen(attempt) }
+                    .semantics { contentDescription = description }
+            )
+        }
+        repeat(PHOTOS_PER_ROW - row.size) { Spacer(Modifier.weight(1f)) }
+    }
+}
+
+@Composable
+private fun Empty(title: String, body: String) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = ScreenEdge + 10.dp, vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Shield(Modifier.width(150.dp))
+        Text(title, style = MaterialTheme.typography.headlineSmall.balanced, textAlign = TextAlign.Center)
+        Text(
+            body,
+            style = MaterialTheme.typography.bodyLarge.balanced,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+    }
 }
 
 /** Got in, did not get in, or left. The line beside it says the same in words. */

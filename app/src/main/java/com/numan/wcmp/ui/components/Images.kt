@@ -89,6 +89,23 @@ fun PhotoThumbnail(photoId: String, modifier: Modifier = Modifier, size: Dp = 56
     }
 }
 
+/** A photo that fills whatever space it is given. */
+@Composable
+fun GridPhoto(photoId: String, modifier: Modifier = Modifier) {
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+        when (val photo = rememberPhoto(photoId, 256).value) {
+            is PhotoResult.Ready -> Image(
+                bitmap = photo.image,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            PhotoResult.Loading -> Unit
+            PhotoResult.Unreadable -> RowIcon(R.drawable.ic_image_off)
+        }
+    }
+}
+
 @Composable
 fun IconTile(
     icon: Int,

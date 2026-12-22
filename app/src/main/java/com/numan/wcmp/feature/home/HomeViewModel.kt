@@ -6,17 +6,21 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.numan.wcmp.core.access.PhoneAccess
+import com.numan.wcmp.core.monitoring.AccessibilityForegroundMonitor
 import com.numan.wcmp.core.security.DeviceAuth
 import com.numan.wcmp.data.WcmpRepositoryProvider
 import com.numan.wcmp.data.repository.ProtectedAppsRepository
 import com.numan.wcmp.data.repository.SecurityRepository
 import com.numan.wcmp.domain.security.SecurityEngine
 import com.numan.wcmp.domain.security.SecurityEngineState
+import com.numan.wcmp.domain.watch.PhoneWatcher
+import com.numan.wcmp.domain.watch.WatchReport
 import com.numan.wcmp.feature.activity.Attempt
 import com.numan.wcmp.feature.activity.DayTries
 import com.numan.wcmp.feature.activity.countNew
 import com.numan.wcmp.feature.activity.lastSevenDays
 import com.numan.wcmp.feature.activity.observeAttempts
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -44,7 +48,11 @@ data class HomeUiState(
     val newCount: Int = 0,
     val week: List<DayTries> = emptyList(),
     val photoCount: Int = 0,
-    val takesPhotos: Boolean = true
+    val takesPhotos: Boolean = true,
+    /** The watch that is running, if any. */
+    val watch: WatchReport? = null,
+    /** Whether Android tells WCMP which app is open. */
+    val canWatch: Boolean = false
 ) {
     val lockedCount: Int get() = lockedApps.size
 }
@@ -66,6 +74,8 @@ class HomeViewModel(
     private val security: SecurityRepository,
     apps: ProtectedAppsRepository,
     private val engine: SecurityEngine,
+    private val watcher: PhoneWatcher,
+    canSeeApps: Flow<Boolean>,
     private val readSetup: () -> PhoneSetup
 ) : ViewModel() {
 
@@ -94,6 +104,8 @@ class HomeViewModel(
             photoCount = attempts.count { it.photoId != null },
             takesPhotos = takesPhotos
         )
+    }.combine(combine(watcher.running, canSeeApps, ::Pair)) { state, (watch, canSee) ->
+        state?.copy(watch = watch, canWatch = canSee)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Call when the user comes back, since they may have changed something in Android settings. */
@@ -111,6 +123,14 @@ class HomeViewModel(
         engine.stop()
     }
 
+    fun startWatching() {
+        viewModelScope.launch { watcher.start() }
+    }
+
+    fun stopWatching(onStopped: (reportId: Long) -> Unit) {
+        viewModelScope.launch { watcher.stop()?.let(onStopped) }
+    }
+
     companion object {
         fun factory(context: Context) = viewModelFactory {
             val app = context.applicationContext
@@ -118,7 +138,9 @@ class HomeViewModel(
                 HomeViewModel(
                     WcmpRepositoryProvider.getSecurityRepository(app),
                     WcmpRepositoryProvider.getProtectedAppsRepository(app),
-                    WcmpRepositoryProvider.getSecurityEngine(app)
+                    WcmpRepositoryProvider.getSecurityEngine(app),
+                    WcmpRepositoryProvider.getPhoneWatcher(app),
+                    AccessibilityForegroundMonitor.isConnected
                 ) {
                     PhoneSetup(
                         hasScreenLock = DeviceAuth.hasScreenLock(app),

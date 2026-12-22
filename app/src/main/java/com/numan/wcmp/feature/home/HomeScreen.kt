@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.numan.wcmp.R
 import com.numan.wcmp.feature.activity.Attempt
 import com.numan.wcmp.feature.activity.AttemptRow
+import com.numan.wcmp.feature.watch.WatchCard
 import com.numan.wcmp.ui.art.Shield
 import com.numan.wcmp.ui.art.Wordmark
 import com.numan.wcmp.ui.components.CardGroup
@@ -77,7 +78,11 @@ fun HomeScreen(
     onChooseApps: () -> Unit,
     onOpenAttempt: (Attempt) -> Unit,
     onOpenActivity: () -> Unit,
+    onOpenPhotos: () -> Unit,
     onOpenSettings: () -> Unit,
+    onStartWatching: () -> Unit,
+    onStopWatching: () -> Unit,
+    onOpenReport: () -> Unit,
     onAccessHelp: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
@@ -115,12 +120,24 @@ fun HomeScreen(
             }
         )
 
+        if (state.canWatch || state.watch != null) {
+            WatchCard(
+                report = state.watch,
+                canSee = state.canWatch,
+                onStart = onStartWatching,
+                onStop = onStopWatching,
+                onOpenReport = onOpenReport,
+                onAllowAccess = onAllowAccess.takeIf { state.status != LockStatus.NEEDS_ACCESS }
+            )
+        }
+
         val hasStarted = state.status == LockStatus.ON || state.latest != null
         if (hasStarted) {
             Tiles(
                 state,
                 onOpenApps = onChooseApps,
                 onOpenActivity = onOpenActivity,
+                onOpenPhotos = onOpenPhotos,
                 onCamera = if (state.setup.canUseCamera) onOpenSettings else onAllowCamera
             )
         }
@@ -246,13 +263,14 @@ private fun Tiles(
     state: HomeUiState,
     onOpenApps: () -> Unit,
     onOpenActivity: () -> Unit,
+    onOpenPhotos: () -> Unit,
     onCamera: () -> Unit
 ) {
     val colors = MaterialTheme.wcmpColors
     val tiles = listOf<@Composable (Modifier) -> Unit>(
         { Tile(R.drawable.ic_lock, colors.good, state.lockedCount.toString(), stringResource(R.string.tile_apps), onOpenApps, it) },
         { Tile(R.drawable.ic_user_x, colors.warning, state.newCount.toString(), stringResource(R.string.tile_new), onOpenActivity, it) },
-        { Tile(R.drawable.ic_images, colors.info, state.photoCount.toString(), stringResource(R.string.tile_photos), onOpenActivity, it) },
+        { Tile(R.drawable.ic_images, colors.info, state.photoCount.toString(), stringResource(R.string.tile_photos), onOpenPhotos, it) },
         {
             val takesPhotos = state.takesPhotos && state.setup.canUseCamera
             Tile(

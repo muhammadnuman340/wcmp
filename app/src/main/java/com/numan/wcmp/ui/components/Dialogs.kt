@@ -1,16 +1,26 @@
 package com.numan.wcmp.ui.components
 
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.numan.wcmp.R
 
@@ -36,6 +46,42 @@ fun ConfirmDialog(
         text = { ScrollingText(body) },
         confirmButton = { DialogButton(confirm, onConfirm, confirmColor) },
         dismissButton = { DialogButton(dismiss, onDismiss) }
+    )
+}
+
+/** Picks one of a few options. Choosing closes it. */
+@Composable
+fun <T> ChoiceDialog(
+    title: String,
+    body: String,
+    options: List<Pair<T, String>>,
+    selected: T,
+    onChoose: (T) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text(title, style = MaterialTheme.typography.headlineSmall) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
+                options.forEach { (option, label) ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .selectable(option == selected, role = Role.RadioButton) { onChoose(option) }
+                            .heightIn(min = 52.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        RadioButton(selected = option == selected, onClick = null)
+                        Text(label, style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+            }
+        },
+        confirmButton = { DialogButton(stringResource(R.string.cancel), onDismiss) }
     )
 }
 

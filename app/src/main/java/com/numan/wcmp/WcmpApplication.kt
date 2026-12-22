@@ -25,7 +25,14 @@ class WcmpApplication : Application() {
                 WcmpRepositoryProvider.getSecurityEngine(applicationContext).start()
             }
         }
+        // Carries on if the phone restarted while it was being watched
+        applicationScope.launch { WcmpRepositoryProvider.getPhoneWatcher(applicationContext) }
         applicationScope.launch { PhotoStore.deleteLeftovers(cacheDir) }
-        applicationScope.launch { WcmpWorkManager(this@WcmpApplication).scheduleInstalledAppsSync() }
+        applicationScope.launch {
+            WcmpWorkManager(this@WcmpApplication).apply {
+                scheduleInstalledAppsSync()
+                scheduleCleanup()
+            }
+        }
     }
 }

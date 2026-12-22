@@ -12,9 +12,10 @@
 
 ## Features
 
-* **App Lock:** choose any app, and it asks before it opens. It locks again when you leave it or the screen turns off.
+* **App Lock:** choose any app, and it asks before it opens. It locks again as soon as you leave it, or after 1 or 5 minutes if you prefer. The screen turning off always locks.
+* **Watch my phone:** turn it on when you leave the phone somewhere. You get a report of each unlock, which apps were opened and for how long. Off unless you start it, from Home or a quick settings button.
 * **Failed unlock photos:** a front camera photo when someone fails to unlock an app or walks away. Optional.
-* **Activity:** every failed try with its photo, app and time.
+* **Activity:** every failed try with its photo, app and time, a photo gallery and all reports. Old activity can delete itself after 30 or 90 days.
 * **WCMP is locked too:** nobody can open it to turn protection off or delete photos of themselves.
 * **Encrypted photos:** AES-256-GCM with a key held by Android Keystore. Photos are decrypted in memory only.
 * **Offline:** no internet permission, account, ads or analytics.
@@ -23,7 +24,7 @@
 
 * Kotlin, Jetpack Compose (Material 3), Coroutines and StateFlow
 * Room and DataStore for storage, CameraX for photos, WorkManager to refresh the app list
-* An accessibility service that reads the name of the app on screen, and nothing else
+* An accessibility service that reads the name of the app on screen, and nothing else. `domain/watch` writes it down only while Watch my phone is on
 * Look: `ui/theme` (black and neon green, Archivo and Inter). Shield, wordmark and circuits: `ui/art`. Shared parts: `ui/components`
 
 ### Looking at the screens without a phone

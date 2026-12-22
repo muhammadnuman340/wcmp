@@ -3,8 +3,10 @@ package com.numan.wcmp.data.local.preferences
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.numan.wcmp.domain.protection.RelockDelay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -20,6 +22,8 @@ class WcmpPreferences(private val context: Context) {
         val ANIMATIONS = booleanPreferencesKey("animations")
         val THEME = stringPreferencesKey("theme")
         val WELCOME_SEEN = booleanPreferencesKey("welcome_seen")
+        val RELOCK_DELAY = stringPreferencesKey("relock_delay")
+        val KEEP_ACTIVITY_DAYS = intPreferencesKey("keep_activity_days")
         val ACTIVITY_SEEN_AT = longPreferencesKey("activity_seen_at")
         val CAMERA_EVIDENCE = booleanPreferencesKey("camera_evidence")
         val AUDIO_EVIDENCE = booleanPreferencesKey("audio_evidence")
@@ -74,6 +78,18 @@ class WcmpPreferences(private val context: Context) {
     val locationEvidenceEnabled: Flow<Boolean> = context.dataStore.data.map { it[LOCATION_EVIDENCE] ?: true }
     suspend fun setLocationEvidence(enabled: Boolean) {
         context.dataStore.edit { it[LOCATION_EVIDENCE] = enabled }
+    }
+
+    val relockDelay: Flow<RelockDelay> =
+        context.dataStore.data.map { RelockDelay.fromKey(it[RELOCK_DELAY]) }
+    suspend fun setRelockDelay(delay: RelockDelay) {
+        context.dataStore.edit { it[RELOCK_DELAY] = delay.name }
+    }
+
+    /** 0 keeps activity until the owner deletes it. */
+    val keepActivityDays: Flow<Int> = context.dataStore.data.map { it[KEEP_ACTIVITY_DAYS] ?: 0 }
+    suspend fun setKeepActivityDays(days: Int) {
+        context.dataStore.edit { it[KEEP_ACTIVITY_DAYS] = days }
     }
 
     val welcomeSeen: Flow<Boolean> = context.dataStore.data.map { it[WELCOME_SEEN] ?: false }

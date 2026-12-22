@@ -44,6 +44,8 @@ import com.numan.wcmp.R
 import com.numan.wcmp.core.access.PhoneAccess
 import com.numan.wcmp.core.apps.DeviceImageSource
 import com.numan.wcmp.data.WcmpRepositoryProvider
+import com.numan.wcmp.domain.watch.WatchReport
+import com.numan.wcmp.feature.activity.ActivityFilter
 import com.numan.wcmp.feature.activity.ActivityScreen
 import com.numan.wcmp.feature.activity.ActivityViewModel
 import com.numan.wcmp.feature.activity.Attempt
@@ -55,6 +57,7 @@ import com.numan.wcmp.feature.home.HomeScreen
 import com.numan.wcmp.feature.home.HomeViewModel
 import com.numan.wcmp.feature.settings.SettingsScreen
 import com.numan.wcmp.feature.settings.SettingsViewModel
+import com.numan.wcmp.feature.watch.ReportScreen
 import com.numan.wcmp.ui.components.AccessibilityDisclosureDialog
 import com.numan.wcmp.ui.components.ConfirmDialog
 import com.numan.wcmp.ui.components.LocalImageSource
@@ -67,8 +70,10 @@ enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int) {
     SETTINGS(R.string.tab_settings, R.drawable.ic_settings)
 }
 
-/** Where the owner is: a tab, or an entry opened from it. */
-private data class Place(val tab: Tab, val attemptId: String? = null)
+/** Where the owner is: a tab, or an entry or report opened from it. */
+private data class Place(val tab: Tab, val attemptId: String? = null, val reportId: Long? = null) {
+    val isDetail: Boolean get() = attemptId != null || reportId != null
+}
 
 /** Everything behind the lock: the four tabs and what they open. */
 @Composable
@@ -82,6 +87,8 @@ fun WcmpShell() {
 
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var openAttemptId by rememberSaveable { mutableStateOf<String?>(null) }
+    var openReportId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var activityFilter by rememberSaveable { mutableStateOf(ActivityFilter.NOT_UNLOCKED) }
     var openPhotoId by rememberSaveable { mutableStateOf<String?>(null) }
     var showDisclosure by rememberSaveable { mutableStateOf(false) }
     var showAccessHelp by rememberSaveable { mutableStateOf(false) }
@@ -133,7 +140,7 @@ fun WcmpShell() {
     }
 
     fun select(next: Tab) {
-        if (next == tab && openAttemptId == null) {
+        if (next == tab && openAttemptId == null && openReportId == null) {
             // Tapping the tab you are on goes back to the top, as in most apps
             scope.launch {
                 when (next) {
@@ -144,13 +151,31 @@ fun WcmpShell() {
             }
         }
         openAttemptId = null
+        openReportId = null
         tab = next
     }
 
-    BackHandler(enabled = openPhotoId != null || openAttemptId != null || tab != Tab.HOME) {
+    fun openActivity(filter: ActivityFilter) {
+        activityFilter = filter
+        tab = Tab.ACTIVITY
+    }
+
+    fun stopWatching() = home.stopWatching { openReportId = it }
+
+    fun saveCopy(attempt: Attempt) = activity.saveCopy(attempt) { isSaved ->
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(resources.getString(if (isSaved) R.string.photo_saved else R.string.photo_not_saved))
+        }
+    }
+
+    BackHandler(
+        enabled = openPhotoId != null || openAttemptId != null || openReportId != null || tab != Tab.HOME
+    ) {
         when {
             openPhotoId != null -> openPhotoId = null
             openAttemptId != null -> openAttemptId = null
+            openReportId != null -> openReportId = null
             else -> tab = Tab.HOME
         }
     }
@@ -160,6 +185,8 @@ fun WcmpShell() {
         val attempts by activity.attempts.collectAsStateWithLifecycle()
         val newCount by activity.newCount.collectAsStateWithLifecycle()
         val newSince by activity.newSince.collectAsStateWithLifecycle()
+
+        val reports by activity.reports.collectAsStateWithLifecycle()
 
         // The open entry can disappear, for example after deleting all activity
         LaunchedEffect(attempts, openAttemptId) {
@@ -177,11 +204,11 @@ fun WcmpShell() {
                     snackbar = snackbar
                 ) {
                     AnimatedContent(
-                        targetState = Place(tab, openAttemptId),
+                        targetState = Place(tab, openAttemptId, openReportId),
                         transitionSpec = { moveBetween(initialState, targetState) },
                         label = "place"
                     ) { place ->
-                        savedScreens.SaveableStateProvider("${place.tab}/${place.attemptId}") {
+                        savedScreens.SaveableStateProvider("${place.tab}/${place.attemptId}/${place.reportId}") {
                             if (place.attemptId != null) {
                                 // Kept, so an entry being deleted does not go blank on its way out
                                 var attempt by remember { mutableStateOf<Attempt?>(null) }
@@ -194,7 +221,24 @@ fun WcmpShell() {
                                             openAttemptId = null
                                             activity.delete(open)
                                         },
-                                        onOpenPhoto = { openPhotoId = open.photoId }
+                                        onOpenPhoto = { openPhotoId = open.photoId },
+                                        onSaveCopy = { saveCopy(open) }
+                                    )
+                                }
+                                return@SaveableStateProvider
+                            }
+                            if (place.reportId != null) {
+                                var report by remember { mutableStateOf<WatchReport?>(null) }
+                                reports.firstOrNull { it.id == place.reportId }?.let { report = it }
+                                report?.let { open ->
+                                    ReportScreen(
+                                        report = open,
+                                        onBack = { openReportId = null },
+                                        onStop = ::stopWatching,
+                                        onDelete = {
+                                            openReportId = null
+                                            activity.deleteReport(open.id)
+                                        }
                                     )
                                 }
                                 return@SaveableStateProvider
@@ -212,7 +256,11 @@ fun WcmpShell() {
                                         onAllowCamera = allowCamera,
                                         onChooseApps = { tab = Tab.APPS },
                                         onOpenAttempt = { openAttemptId = it.id },
-                                        onOpenActivity = { tab = Tab.ACTIVITY },
+                                        onOpenActivity = { openActivity(ActivityFilter.NOT_UNLOCKED) },
+                                        onOpenPhotos = { openActivity(ActivityFilter.PHOTOS) },
+                                        onStartWatching = home::startWatching,
+                                        onStopWatching = ::stopWatching,
+                                        onOpenReport = { openReportId = state?.watch?.id },
                                         onOpenSettings = { tab = Tab.SETTINGS },
                                         // Only once they have been to Android settings and it is still off
                                         onAccessHelp = if (hasAskedForAccess && canBeBlocked) {
@@ -231,7 +279,11 @@ fun WcmpShell() {
                                 }
                                 Tab.ACTIVITY -> ActivityScreen(
                                     attempts = attempts,
+                                    reports = reports,
+                                    filter = activityFilter,
+                                    onFilter = { activityFilter = it },
                                     onOpen = { openAttemptId = it.id },
+                                    onOpenReport = { openReportId = it.id },
                                     newSince = newSince,
                                     listState = activityList
                                 )
@@ -243,6 +295,11 @@ fun WcmpShell() {
                                         onAllowCamera = allowCamera,
                                         onTakeTestPhoto = settings::takeTestPhoto,
                                         onSetTheme = settings::setTheme,
+                                        onSetRelockDelay = settings::setRelockDelay,
+                                        onSetKeepDays = settings::setKeepDays,
+                                        onAddTile = if (PhoneAccess.canOfferTile) {
+                                            { PhoneAccess.offerWatchTile(context) }
+                                        } else null,
                                         onOpenAccessibility = { showDisclosure = true },
                                         onDeleteAll = settings::deleteAllActivity
                                     )
@@ -289,8 +346,8 @@ fun WcmpShell() {
 
 /** Entries slide in over the list and back out again. Tabs only swap, since none is deeper than another. */
 private fun moveBetween(from: Place, to: Place): ContentTransform {
-    val opens = from.attemptId == null && to.attemptId != null
-    val closes = from.attemptId != null && to.attemptId == null
+    val opens = !from.isDetail && to.isDetail
+    val closes = from.isDetail && !to.isDetail
     return when {
         opens -> (fadeIn(tween(200)) + slideInHorizontally(tween(240)) { it / 6 }) togetherWith
             fadeOut(tween(100))

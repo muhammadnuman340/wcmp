@@ -8,13 +8,17 @@ WCMP is made by NumanX Studio. It keeps your data on your phone. It has no accou
 
 With Accessibility access, WCMP sees which app is on screen so it can lock the apps you choose. It logs when protected apps are opened and whether unlocking worked. It does not read text or passwords.
 
+## Watch my phone
+
+Only while you turn this on, WCMP saves each time the phone is unlocked, and the name, time and length of use of every app that is opened. It stops when you turn it off.
+
 ## Installed apps
 
 WCMP lists the apps you can launch so that you can choose which to protect.
 
 ## Camera
 
-If you allow it, WCMP takes a front camera photo when unlocking a protected app fails or is cancelled, or when you ask it to.
+If you allow it, WCMP takes a front camera photo when unlocking a protected app fails or is cancelled, or when you ask it to. If you save a copy of a photo to your gallery, that copy is not encrypted and other apps can see it.
 
 ## Storage
 
@@ -22,7 +26,7 @@ Photos are encrypted with a key held by Android Keystore. The activity log is ke
 
 ## Deleting data
 
-You can delete single entries in Activity, or all of them in Settings. Uninstalling WCMP deletes everything.
+You can delete single entries in Activity, or all of them in Settings. You can also have WCMP delete old activity by itself. Uninstalling WCMP deletes everything except photo copies in your gallery.
 
 ## Permissions
 

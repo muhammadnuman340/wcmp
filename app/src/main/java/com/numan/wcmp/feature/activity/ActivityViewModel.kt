@@ -1,5 +1,6 @@
 package com.numan.wcmp.feature.activity
 
+import android.content.ContentResolver
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -9,6 +10,8 @@ import com.numan.wcmp.core.security.evidence.PhotoStore
 import com.numan.wcmp.data.WcmpRepositoryProvider
 import com.numan.wcmp.data.repository.ProtectedAppsRepository
 import com.numan.wcmp.data.repository.SecurityRepository
+import com.numan.wcmp.domain.watch.PhoneWatcher
+import com.numan.wcmp.domain.watch.WatchReport
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -33,12 +36,27 @@ fun observeAttempts(
 class ActivityViewModel(
     private val security: SecurityRepository,
     apps: ProtectedAppsRepository,
-    private val photoStore: PhotoStore
+    private val photoStore: PhotoStore,
+    private val watcher: PhoneWatcher,
+    private val resolver: ContentResolver
 ) : ViewModel() {
 
     /** Null while the log is still loading. */
     val attempts: StateFlow<List<Attempt>?> = observeAttempts(security, apps)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Newest first, with the running one at the top. */
+    val reports: StateFlow<List<WatchReport>> = watcher.reports
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun deleteReport(id: Long) {
+        viewModelScope.launch { watcher.delete(id) }
+    }
+
+    fun saveCopy(attempt: Attempt, onDone: (saved: Boolean) -> Unit) {
+        val photoId = attempt.photoId ?: return
+        viewModelScope.launch { onDone(photoStore.saveCopy(photoId, attempt.time, resolver)) }
+    }
 
     /** How many failed tries the owner has not looked at yet. */
     val newCount: StateFlow<Int> = combine(attempts, security.activitySeenAt) { attempts, seenAt ->
@@ -82,7 +100,9 @@ class ActivityViewModel(
                 ActivityViewModel(
                     WcmpRepositoryProvider.getSecurityRepository(app),
                     WcmpRepositoryProvider.getProtectedAppsRepository(app),
-                    WcmpRepositoryProvider.getPhotoStore(app)
+                    WcmpRepositoryProvider.getPhotoStore(app),
+                    WcmpRepositoryProvider.getPhoneWatcher(app),
+                    app.contentResolver
                 )
             }
         }

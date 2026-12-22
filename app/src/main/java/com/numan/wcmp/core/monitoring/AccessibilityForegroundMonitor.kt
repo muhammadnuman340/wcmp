@@ -3,6 +3,8 @@ package com.numan.wcmp.core.monitoring
 import com.numan.wcmp.domain.security.ForegroundApp
 import com.numan.wcmp.domain.security.ForegroundMonitor
 import com.numan.wcmp.domain.security.ForegroundMonitorStatus
+import com.numan.wcmp.domain.watch.PhoneEvent
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +23,19 @@ object AccessibilityForegroundMonitor : ForegroundMonitor {
     private val _screenOff = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     override val screenOff: Flow<Unit> = _screenOff
 
+    // Nothing here is kept. The watcher only writes it down while the owner has asked for that.
+    private val _events = MutableSharedFlow<PhoneEvent>(
+        extraBufferCapacity = 64,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+    val events: Flow<PhoneEvent> = _events
+
+    private val _isConnected = MutableStateFlow(false)
+
+    /** Whether the owner has allowed Accessibility access and Android is running the service. */
+    val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
+
+    private var lastShown: String? = null
     private var isRequestedToRun = false
     private var isServiceBound = false
 
@@ -42,6 +57,7 @@ object AccessibilityForegroundMonitor : ForegroundMonitor {
     fun onServiceConnected() {
         synchronized(lock) {
             isServiceBound = true
+            _isConnected.value = true
             updateStatusLocked()
         }
     }
@@ -49,6 +65,8 @@ object AccessibilityForegroundMonitor : ForegroundMonitor {
     fun onServiceDisconnected() {
         synchronized(lock) {
             isServiceBound = false
+            _isConnected.value = false
+            lastShown = null
             _foregroundApp.value = null
             updateStatusLocked()
         }
@@ -57,6 +75,8 @@ object AccessibilityForegroundMonitor : ForegroundMonitor {
     fun onForegroundPackageChanged(packageName: CharSequence?, className: String? = null) {
         val pkg = packageName?.toString()?.takeIf { it.isNotBlank() } ?: return
         synchronized(lock) {
+            lastShown = pkg
+            _events.tryEmit(PhoneEvent.AppShown(pkg, System.currentTimeMillis()))
             if (!isRequestedToRun || _status.value != ForegroundMonitorStatus.RUNNING) return
             _foregroundApp.value = ForegroundApp(
                 packageName = pkg,
@@ -67,6 +87,7 @@ object AccessibilityForegroundMonitor : ForegroundMonitor {
 
     fun onScreenOff() {
         _screenOff.tryEmit(Unit)
+        _events.tryEmit(PhoneEvent.ScreenOff(System.currentTimeMillis()))
     }
 
     /**
@@ -75,9 +96,17 @@ object AccessibilityForegroundMonitor : ForegroundMonitor {
      */
     fun onPhoneUnlocked() {
         synchronized(lock) {
+            val time = System.currentTimeMillis()
+            _events.tryEmit(PhoneEvent.PhoneUnlocked(time))
+            lastShown?.let { _events.tryEmit(PhoneEvent.AppShown(it, time)) }
             val last = _foregroundApp.value ?: return
             _foregroundApp.value = last.copy(observedAt = System.currentTimeMillis())
         }
+    }
+
+    /** The lock screen has just let someone into this app. */
+    fun onLockedAppOpened(packageName: String) {
+        _events.tryEmit(PhoneEvent.AppShown(packageName, System.currentTimeMillis()))
     }
 
     private fun updateStatusLocked() {

@@ -1,18 +1,23 @@
 package com.numan.wcmp.core.security.evidence
 
+import android.content.ContentResolver
+import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
 import android.util.LruCache
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.exifinterface.media.ExifInterface
 import com.numan.wcmp.data.repository.SecurityRepository
 import com.numan.wcmp.ui.components.PhotoResult
+import java.io.ByteArrayInputStream
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayInputStream
-import java.io.File
 
 /** Opens and deletes the encrypted photos. */
 class PhotoStore(
@@ -37,6 +42,38 @@ class PhotoStore(
             PhotoResult.Unreadable
         }
     }
+
+    /**
+     * Puts a normal, unencrypted copy in the phone's gallery. Only ever called after the owner has
+     * been told that other apps can see it there.
+     */
+    suspend fun saveCopy(photoId: String, takenAt: Long, resolver: ContentResolver): Boolean =
+        withContext(Dispatchers.IO) {
+            val details = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, "WCMP_$takenAt.jpg")
+                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                put(MediaStore.Images.Media.DATE_TAKEN, takenAt)
+                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/WCMP")
+                // Hidden from other apps until it is complete
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+            var target: Uri? = null
+            try {
+                val bytes = EvidenceCrypto.decryptToBytes(keyManager.value, file(photoId))
+                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, details)
+                    ?: return@withContext false
+                target = uri
+                resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("No place to write to")
+                bytes.fill(0)
+                details.clear()
+                details.put(MediaStore.Images.Media.IS_PENDING, 0)
+                resolver.update(uri, details, null, null)
+                true
+            } catch (_: Exception) {
+                target?.let { resolver.delete(it, null, null) }
+                false
+            }
+        }
 
     suspend fun delete(photoId: String) = withContext(Dispatchers.IO) {
         EvidenceCrypto.secureDelete(file(photoId))

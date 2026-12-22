@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.numan.wcmp.core.access.PhoneAccess
 import com.numan.wcmp.core.security.evidence.PhotoStore
+import com.numan.wcmp.data.ActivityCleaner
 import com.numan.wcmp.data.WcmpRepositoryProvider
 import com.numan.wcmp.data.repository.SecurityRepository
 import com.numan.wcmp.domain.evidence.EvidenceCaptureCoordinator
@@ -14,6 +15,8 @@ import com.numan.wcmp.domain.evidence.EvidenceCaptureRequest
 import com.numan.wcmp.domain.evidence.EvidenceCaptureResult
 import com.numan.wcmp.domain.evidence.EvidenceTrigger
 import com.numan.wcmp.domain.evidence.EvidenceType
+import com.numan.wcmp.domain.protection.RelockDelay
+import com.numan.wcmp.domain.watch.PhoneWatcher
 import com.numan.wcmp.ui.theme.ThemeChoice
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -28,13 +31,18 @@ data class SettingsUiState(
     val takesPhotos: Boolean = true,
     val canUseCamera: Boolean = true,
     val theme: ThemeChoice = ThemeChoice.DARK,
-    val testPhoto: TestPhoto = TestPhoto.NONE
+    val testPhoto: TestPhoto = TestPhoto.NONE,
+    val relockDelay: RelockDelay = RelockDelay.RIGHT_AWAY,
+    /** 0 keeps activity until the owner deletes it. */
+    val keepDays: Int = 0
 )
 
 class SettingsViewModel(
     private val security: SecurityRepository,
     private val photoStore: PhotoStore,
     private val capture: EvidenceCaptureCoordinator,
+    private val watcher: PhoneWatcher,
+    private val cleaner: ActivityCleaner,
     private val readCanUseCamera: () -> Boolean
 ) : ViewModel() {
 
@@ -48,6 +56,8 @@ class SettingsViewModel(
         testPhoto
     ) { takesPhotos, canUseCamera, theme, testPhoto ->
         SettingsUiState(takesPhotos, canUseCamera, ThemeChoice.fromKey(theme), testPhoto)
+    }.combine(combine(security.relockDelay, security.keepActivityDays, ::Pair)) { state, (delay, days) ->
+        state.copy(relockDelay = delay, keepDays = days)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 
     fun refresh() {
@@ -56,6 +66,18 @@ class SettingsViewModel(
 
     fun setTakesPhotos(on: Boolean) {
         viewModelScope.launch { security.setCameraEvidence(on) }
+    }
+
+    fun setRelockDelay(delay: RelockDelay) {
+        viewModelScope.launch { security.setRelockDelay(delay) }
+    }
+
+    /** Also deletes what is already too old. */
+    fun setKeepDays(days: Int) {
+        viewModelScope.launch {
+            security.setKeepActivityDays(days)
+            cleaner.clean()
+        }
     }
 
     fun setTheme(theme: ThemeChoice) {
@@ -78,6 +100,7 @@ class SettingsViewModel(
         viewModelScope.launch {
             photoStore.deleteAll()
             security.deleteAllSecurityEvents()
+            watcher.deleteAll()
         }
     }
 
@@ -88,7 +111,9 @@ class SettingsViewModel(
                 SettingsViewModel(
                     WcmpRepositoryProvider.getSecurityRepository(app),
                     WcmpRepositoryProvider.getPhotoStore(app),
-                    WcmpRepositoryProvider.getEvidenceCaptureCoordinator(app)
+                    WcmpRepositoryProvider.getEvidenceCaptureCoordinator(app),
+                    WcmpRepositoryProvider.getPhoneWatcher(app),
+                    WcmpRepositoryProvider.getActivityCleaner(app)
                 ) { PhoneAccess.canUseCamera(app) }
             }
         }

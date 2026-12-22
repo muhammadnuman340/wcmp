@@ -29,11 +29,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.numan.wcmp.BuildConfig
 import com.numan.wcmp.R
+import com.numan.wcmp.domain.protection.RelockDelay
 import com.numan.wcmp.ui.art.Shield
 import com.numan.wcmp.ui.art.Wordmark
 import com.numan.wcmp.ui.components.CardEdge
 import com.numan.wcmp.ui.components.CardGroup
 import com.numan.wcmp.ui.components.Choice
+import com.numan.wcmp.ui.components.ChoiceDialog
 import com.numan.wcmp.ui.components.ConfirmDialog
 import com.numan.wcmp.ui.components.IconTile
 import com.numan.wcmp.ui.components.InfoRow
@@ -47,7 +49,10 @@ import com.numan.wcmp.ui.theme.ThemeChoice
 import com.numan.wcmp.ui.theme.balanced
 import com.numan.wcmp.ui.theme.wcmpColors
 
-private enum class OpenDialog { DELETE_ALL, PRIVACY, LICENCES }
+private enum class OpenDialog { RELOCK, KEEP, DELETE_ALL, PRIVACY, LICENCES }
+
+/** 0 is for ever. */
+private val KeepOptions = listOf(0, 90, 30)
 
 @Composable
 fun SettingsScreen(
@@ -56,12 +61,17 @@ fun SettingsScreen(
     onAllowCamera: () -> Unit,
     onTakeTestPhoto: () -> Unit,
     onSetTheme: (ThemeChoice) -> Unit,
+    onSetRelockDelay: (RelockDelay) -> Unit,
+    onSetKeepDays: (Int) -> Unit,
+    /** Null on phones where an app cannot offer its quick settings button. */
+    onAddTile: (() -> Unit)?,
     onOpenAccessibility: () -> Unit,
     onDeleteAll: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.wcmpColors
     var dialog by rememberSaveable { mutableStateOf<OpenDialog?>(null) }
+    var shorterKeepDays by rememberSaveable { mutableStateOf<Int?>(null) }
 
     Column(
         modifier
@@ -71,7 +81,26 @@ fun SettingsScreen(
     ) {
         ScreenTitle(stringResource(R.string.tab_settings))
 
-        SectionTitle(stringResource(R.string.settings_photos), isFirst = true)
+        SectionTitle(stringResource(R.string.settings_lock), isFirst = true)
+        CardGroup {
+            InfoRow(
+                leading = { IconTile(R.drawable.ic_lock, size = 40.dp, tint = colors.good) },
+                title = stringResource(R.string.settings_relock),
+                subtitle = stringResource(state.relockDelay.label()),
+                onClick = { dialog = OpenDialog.RELOCK }
+            )
+            if (onAddTile != null) {
+                RowDivider()
+                InfoRow(
+                    leading = { IconTile(R.drawable.ic_eye, size = 40.dp, tint = colors.info) },
+                    title = stringResource(R.string.settings_tile),
+                    subtitle = stringResource(R.string.settings_tile_body),
+                    onClick = onAddTile
+                )
+            }
+        }
+
+        SectionTitle(stringResource(R.string.settings_photos))
         CardGroup {
             if (state.canUseCamera) {
                 SwitchRow(
@@ -130,6 +159,13 @@ fun SettingsScreen(
         SectionTitle(stringResource(R.string.settings_your_data))
         CardGroup {
             InfoRow(
+                leading = { IconTile(R.drawable.ic_clock, size = 40.dp, tint = colors.warning) },
+                title = stringResource(R.string.settings_keep),
+                subtitle = keepText(state.keepDays),
+                onClick = { dialog = OpenDialog.KEEP }
+            )
+            RowDivider()
+            InfoRow(
                 leading = { IconTile(R.drawable.ic_trash, size = 40.dp, tint = colors.bad) },
                     title = stringResource(R.string.settings_delete_all),
                 subtitle = stringResource(R.string.settings_delete_all_body),
@@ -169,7 +205,43 @@ fun SettingsScreen(
         }
     }
 
+    shorterKeepDays?.let { days ->
+        ConfirmDialog(
+            title = stringResource(R.string.keep_confirm_title),
+            body = stringResource(R.string.keep_confirm_body, days),
+            confirm = stringResource(R.string.keep_confirm),
+            onConfirm = {
+                shorterKeepDays = null
+                onSetKeepDays(days)
+            },
+            onDismiss = { shorterKeepDays = null }
+        )
+    }
     when (dialog) {
+        OpenDialog.RELOCK -> ChoiceDialog(
+            title = stringResource(R.string.settings_relock),
+            body = stringResource(R.string.relock_body),
+            options = RelockDelay.entries.map { it to stringResource(it.label()) },
+            selected = state.relockDelay,
+            onChoose = {
+                dialog = null
+                onSetRelockDelay(it)
+            },
+            onDismiss = { dialog = null }
+        )
+        OpenDialog.KEEP -> ChoiceDialog(
+            title = stringResource(R.string.settings_keep),
+            body = stringResource(R.string.keep_body),
+            options = KeepOptions.map { it to keepText(it) },
+            selected = state.keepDays,
+            onChoose = { days ->
+                dialog = null
+                // Keeping less deletes something, so that is asked about first
+                val deletesMore = days != 0 && (state.keepDays == 0 || days < state.keepDays)
+                if (deletesMore) shorterKeepDays = days else onSetKeepDays(days)
+            },
+            onDismiss = { dialog = null }
+        )
         OpenDialog.DELETE_ALL -> ConfirmDialog(
             title = stringResource(R.string.delete_all_title),
             body = stringResource(R.string.delete_all_body),
@@ -195,6 +267,16 @@ fun SettingsScreen(
         null -> Unit
     }
 }
+
+private fun RelockDelay.label(): Int = when (this) {
+    RelockDelay.RIGHT_AWAY -> R.string.relock_right_away
+    RelockDelay.ONE_MINUTE -> R.string.relock_one_minute
+    RelockDelay.FIVE_MINUTES -> R.string.relock_five_minutes
+}
+
+@Composable
+private fun keepText(days: Int): String =
+    if (days == 0) stringResource(R.string.keep_forever) else stringResource(R.string.keep_days, days)
 
 @Composable
 private fun About() {

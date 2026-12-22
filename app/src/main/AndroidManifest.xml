@@ -53,6 +53,17 @@
             android:foregroundServiceType="camera" />
 
         <service
+            android:name=".feature.watch.WatchTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_eye"
+            android:label="@string/watch_tile"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
             android:name=".core.monitoring.WcmpAccessibilityService"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true">

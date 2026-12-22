@@ -24,7 +24,9 @@ fun Attempt.title(): String {
     }
 }
 
-fun Attempt.day(): LocalDate = Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).toLocalDate()
+fun Attempt.day(): LocalDate = dayOf(time)
+
+fun dayOf(time: Long): LocalDate = Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).toLocalDate()
 
 @Composable
 fun dayName(day: LocalDate, today: LocalDate = LocalDate.now()): String = when (day) {
@@ -39,4 +41,9 @@ fun dayName(day: LocalDate, today: LocalDate = LocalDate.now()): String = when (
 
 /** Follows the phone's 12 or 24 hour setting. */
 @Composable
-fun Attempt.clock(): String = DateFormat.getTimeFormat(LocalContext.current).format(Date(time))
+fun clock(time: Long): String =
+    // "PM" stays on the same line as its time
+    DateFormat.getTimeFormat(LocalContext.current).format(Date(time)).replace(' ', '\u00A0')
+
+@Composable
+fun Attempt.clock(): String = clock(time)

@@ -3,7 +3,9 @@ package com.numan.wcmp.core.security
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
+import androidx.test.core.app.ApplicationProvider
 import com.numan.wcmp.core.security.evidence.EvidenceCrypto
 import com.numan.wcmp.core.security.evidence.EvidenceKeyManager
 import com.numan.wcmp.core.security.evidence.PhotoStore
@@ -20,8 +22,10 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.mockito.kotlin.mock
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayOutputStream
 import java.io.File
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -91,6 +95,28 @@ class PhotoStoreTest {
         store.delete("p1")
         assertFalse(encrypted.exists())
         assertEquals(PhotoResult.Unreadable, store.load("p1", 1600))
+    }
+
+    @Test
+    fun `a saved copy is the whole photo and says when it was taken`() = runBlocking {
+        val resolver = ApplicationProvider.getApplicationContext<Application>().contentResolver
+        val copy = ByteArrayOutputStream()
+        shadowOf(resolver).registerOutputStream(Uri.parse("content://media/external/images/media/1"), copy)
+
+        assertTrue(store.saveCopy("p1", 1234L, resolver))
+
+        val image = BitmapFactory.decodeByteArray(copy.toByteArray(), 0, copy.size())
+        assertEquals(400, image.width)
+        val inserted = shadowOf(resolver).insertStatements.single().contentValues
+        assertEquals("WCMP_1234.jpg", inserted.getAsString("_display_name"))
+        assertTrue("The original stays encrypted in WCMP", encrypted.exists())
+    }
+
+    @Test
+    fun `a copy that fails leaves nothing half written in the gallery`() = runBlocking {
+        val resolver = ApplicationProvider.getApplicationContext<Application>().contentResolver
+        assertFalse(store.saveCopy("nope", 1L, resolver))
+        assertEquals(shadowOf(resolver).insertStatements.size, shadowOf(resolver).deleteStatements.size)
     }
 
     @Test

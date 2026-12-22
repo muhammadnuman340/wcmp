@@ -54,9 +54,11 @@ fun AttemptScreen(
     onBack: () -> Unit,
     onDelete: () -> Unit,
     onOpenPhoto: () -> Unit,
+    onSaveCopy: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var askToDelete by rememberSaveable { mutableStateOf(false) }
+    var askToSave by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier
@@ -101,16 +103,41 @@ fun AttemptScreen(
                 }
             }
         }
+        if (attempt.photoId != null) {
+            LineButton(
+                text = stringResource(R.string.photo_save),
+                onClick = { askToSave = true },
+                line = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = ScreenEdge)
+                    .padding(top = 20.dp)
+            )
+        }
         LineButton(
             text = stringResource(R.string.delete),
             onClick = { askToDelete = true },
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = ScreenEdge, vertical = 20.dp)
+                .padding(horizontal = ScreenEdge)
+                .padding(top = 12.dp, bottom = 20.dp)
         )
     }
 
+    if (askToSave) {
+        ConfirmDialog(
+            title = stringResource(R.string.photo_save_title),
+            body = stringResource(R.string.photo_save_body),
+            confirm = stringResource(R.string.photo_save),
+            confirmColor = MaterialTheme.colorScheme.primary,
+            onConfirm = {
+                askToSave = false
+                onSaveCopy()
+            },
+            onDismiss = { askToSave = false }
+        )
+    }
     if (askToDelete) {
         ConfirmDialog(
             title = stringResource(R.string.delete_one_title),

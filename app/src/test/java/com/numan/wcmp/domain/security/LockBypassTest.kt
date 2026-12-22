@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.mockito.kotlin.any
@@ -42,6 +44,9 @@ class LockBypassTest {
     private val lockedApps = MutableSharedFlow<List<ProtectedApp>>(replay = 1)
     private val lockScreens = mutableListOf<String>()
     private lateinit var controller: AppLockController
+    private lateinit var engine: SecurityEngine
+    private var relockAfter = 0L
+    private var clock = 5_000L
 
     @Before
     fun start() {
@@ -57,9 +62,11 @@ class LockBypassTest {
             evidenceCoordinator = mock<EvidenceCaptureCoordinator> {
                 onBlocking { requestCapture(any()) } doSuspendableAnswer { EvidenceCaptureResult.RejectedByPolicy }
             },
-            coroutineScope = scope
+            coroutineScope = scope,
+            relockAfterMillis = { relockAfter },
+            now = { clock }
         )
-        SecurityEngine(
+        engine = SecurityEngine(
             foregroundMonitor = monitor,
             protectedAppsRepository = object : ProtectedAppsRepository {
                 override fun observeInstalledApps(): Flow<List<ProtectedApp>> = lockedApps
@@ -71,7 +78,8 @@ class LockBypassTest {
             eventProcessor = SecurityEventProcessor(null),
             appLockController = controller,
             coroutineScope = scope
-        ).start()
+        )
+        engine.start()
     }
 
     private fun lockChat() {
@@ -114,6 +122,78 @@ class LockBypassTest {
         monitor.open("launcher")
         monitor.open("chat")
         assertEquals(listOf("chat", "chat"), lockScreens)
+    }
+
+    private fun unlockThenLeave() {
+        lockChat()
+        monitor.open("chat")
+        controller.onAuthenticationCompleted("chat", AuthenticationResult.SUCCESS)
+        monitor.open("launcher")
+    }
+
+    @Test
+    fun `with a delay, coming back in time does not ask again`() {
+        relockAfter = 60_000
+        unlockThenLeave()
+        clock += 59_000
+        monitor.open("chat")
+        assertEquals(listOf("chat"), lockScreens)
+    }
+
+    @Test
+    fun `with a delay, coming back too late asks again`() {
+        relockAfter = 60_000
+        unlockThenLeave()
+        clock += 60_000
+        monitor.open("chat")
+        assertEquals(listOf("chat", "chat"), lockScreens)
+    }
+
+    @Test
+    fun `the countdown starts when the app is left, not when it was unlocked`() {
+        relockAfter = 60_000
+        lockChat()
+        monitor.open("chat")
+        controller.onAuthenticationCompleted("chat", AuthenticationResult.SUCCESS)
+        clock += 3_600_000
+        monitor.open("launcher")
+        clock += 30_000
+        monitor.open("chat")
+        assertEquals(listOf("chat"), lockScreens)
+    }
+
+    @Test
+    fun `the screen turning off locks at once, whatever the delay`() {
+        relockAfter = 300_000
+        unlockThenLeave()
+        monitor.screenOff.tryEmit(Unit)
+        monitor.open("chat")
+        assertEquals(listOf("chat", "chat"), lockScreens)
+    }
+
+    @Test
+    fun `a delay for one app does not open another`() {
+        relockAfter = 60_000
+        lockedApps.tryEmit(
+            listOf(
+                ProtectedApp("chat", "Messages", isProtected = true),
+                ProtectedApp("bank", "Bank", isProtected = true)
+            )
+        )
+        monitor.open("chat")
+        controller.onAuthenticationCompleted("chat", AuthenticationResult.SUCCESS)
+        monitor.open("bank")
+        assertEquals(listOf("chat", "bank"), lockScreens)
+    }
+
+    @Test
+    fun `knows which apps are covered by the lock screen`() {
+        lockChat()
+        monitor.open("chat")
+        assertTrue(engine.isCovered("chat"))
+        assertFalse(engine.isCovered("notes"))
+        controller.onAuthenticationCompleted("chat", AuthenticationResult.SUCCESS)
+        assertFalse(engine.isCovered("chat"))
     }
 
     @Test

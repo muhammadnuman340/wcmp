@@ -1,17 +1,21 @@
 package com.numan.wcmp.core.access
 
 import android.Manifest
+import android.app.StatusBarManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
+import com.numan.wcmp.R
 import com.numan.wcmp.core.monitoring.WcmpAccessibilityService
+import com.numan.wcmp.feature.watch.WatchTileService
 
 /** What the user has allowed WCMP to do, and the Android settings pages where they change it. */
 object PhoneAccess {
@@ -45,6 +49,20 @@ object PhoneAccess {
             null
         }
         return installer != "com.android.vending"
+    }
+
+    /** Whether Android lets an app offer its quick settings button. It does since version 13. */
+    val canOfferTile: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+
+    /** Android asks the owner itself, and says so if the button is already there. */
+    fun offerWatchTile(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        context.getSystemService(StatusBarManager::class.java)?.requestAddTileService(
+            ComponentName(context, WatchTileService::class.java),
+            context.getString(R.string.watch_tile),
+            Icon.createWithResource(context, R.drawable.ic_eye),
+            ContextCompat.getMainExecutor(context)
+        ) {}
     }
 
     fun openScreenLockSettings(context: Context) =

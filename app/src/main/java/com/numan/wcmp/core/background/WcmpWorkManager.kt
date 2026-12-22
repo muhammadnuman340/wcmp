@@ -5,6 +5,7 @@ import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import com.numan.wcmp.core.background.workers.CleanupWorker
 import com.numan.wcmp.core.background.workers.InstalledAppsSyncWorker
 import java.util.concurrent.TimeUnit
 
@@ -14,6 +15,7 @@ class WcmpWorkManager(context: Context) : WcmpWorkScheduler {
 
     companion object {
         const val SYNC_WORK_NAME = "WCMP_INSTALLED_APPS_SYNC"
+        const val CLEANUP_WORK_NAME = "WCMP_CLEANUP"
     }
 
     override fun scheduleInstalledAppsSync() {
@@ -31,6 +33,14 @@ class WcmpWorkManager(context: Context) : WcmpWorkScheduler {
             SYNC_WORK_NAME,
             ExistingPeriodicWorkPolicy.KEEP,
             request
+        )
+    }
+
+    override fun scheduleCleanup() {
+        workManager.enqueueUniquePeriodicWork(
+            CLEANUP_WORK_NAME,
+            ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<CleanupWorker>(24, TimeUnit.HOURS).build()
         )
     }
 }

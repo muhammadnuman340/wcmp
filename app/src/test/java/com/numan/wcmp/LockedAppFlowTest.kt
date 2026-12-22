@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.WindowManager
@@ -27,20 +28,24 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
+import com.numan.wcmp.core.monitoring.AccessibilityForegroundMonitor
 import com.numan.wcmp.data.WcmpRepositoryProvider
 import com.numan.wcmp.data.local.apps.DefaultInstalledAppDataSource
 import com.numan.wcmp.data.local.database.entity.SecurityEventEntity
 import com.numan.wcmp.feature.applock.AppLockActivity
+import com.numan.wcmp.feature.watch.WatchTileService
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -127,7 +132,7 @@ class LockedAppFlowTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { lock.unlock() }
             waitFor("Your apps are not locked")
-            listOf("Apps" to "Search apps", "Activity" to "Not unlocked", "Settings" to "Privacy policy")
+            listOf("Apps" to "Search apps", "Activity" to "Tries", "Settings" to "Privacy policy")
                 .forEach { (tab, content) ->
                     compose.onAllNodesWithText(tab)[0].performClick()
                     waitFor(content)
@@ -242,6 +247,69 @@ class LockedAppFlowTest {
         assertTrue("com.example.chat" in names)
         assertFalse("com.example.systempart" in names)
         assertFalse(context.packageName in names)
+    }
+
+    @Test
+    fun `watching the phone ends in a report of what was opened`() {
+        install("com.example.snaps", "Snaps")
+        val watcher = WcmpRepositoryProvider.getPhoneWatcher(context)
+        runBlocking { watcher.deleteAll() }
+        AccessibilityForegroundMonitor.onServiceConnected()
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { lock.unlock() }
+                waitFor("Leaving your phone?")
+                compose.onNodeWithText("Watch my phone").performScrollTo().performClick()
+                waitFor("Nothing has happened.")
+
+                // Someone else picks up the phone
+                AccessibilityForegroundMonitor.onScreenOff()
+                AccessibilityForegroundMonitor.onPhoneUnlocked()
+                AccessibilityForegroundMonitor.onForegroundPackageChanged("com.example.snaps")
+                AccessibilityForegroundMonitor.onForegroundPackageChanged(context.packageName)
+                waitFor("Unlocked 1 time. 1 app opened.")
+
+                compose.onNodeWithText("Stop").performScrollTo().performClick()
+                waitFor("While you were away")
+                waitFor("Snaps opened")
+                waitFor("Phone unlocked")
+
+                scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+                waitFor("Leaving your phone?")
+                compose.onAllNodesWithText("Activity")[0].performClick()
+                waitFor("Reports")
+                compose.onNodeWithText("Reports").performClick()
+                waitFor("Unlocked 1 time. 1 app opened.")
+            }
+        } finally {
+            AccessibilityForegroundMonitor.onServiceDisconnected()
+            runBlocking { watcher.deleteAll() }
+        }
+    }
+
+    @Test
+    fun `the quick settings button starts watching`() {
+        val watcher = WcmpRepositoryProvider.getPhoneWatcher(context)
+        runBlocking { watcher.deleteAll() }
+        val button = Robolectric.buildService(WatchTileService::class.java).create().get()
+        AccessibilityForegroundMonitor.onServiceConnected()
+        try {
+            button.onClick()
+            waitOffScreen { runBlocking { watcher.running.first() } != null }
+        } finally {
+            AccessibilityForegroundMonitor.onServiceDisconnected()
+            runBlocking { watcher.deleteAll() }
+        }
+    }
+
+    /** For work without a screen, where there is nothing for the compose rule to wait on. */
+    private fun waitOffScreen(condition: () -> Boolean) {
+        repeat(200) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (condition()) return
+            Thread.sleep(20)
+        }
+        fail("Did not happen in time")
     }
 
     /** Puts an app with a launcher icon on the pretend phone. */

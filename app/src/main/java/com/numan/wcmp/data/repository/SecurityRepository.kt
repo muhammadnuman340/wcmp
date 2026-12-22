@@ -7,6 +7,7 @@ import com.numan.wcmp.data.local.database.entity.SecurityEventEntity
 import com.numan.wcmp.data.local.preferences.WcmpPreferences
 import com.numan.wcmp.data.mapper.toDomainModel
 import com.numan.wcmp.data.mapper.toEntity
+import com.numan.wcmp.domain.protection.RelockDelay
 import com.numan.wcmp.feature.protectedapps.model.ProtectedApp
 import com.numan.wcmp.feature.vault.model.VaultEvidence
 import kotlinx.coroutines.flow.Flow
@@ -19,6 +20,7 @@ interface SecurityRepository {
     suspend fun insertSecurityEvent(event: SecurityEventEntity)
     suspend fun deleteSecurityEvent(id: String)
     suspend fun deleteAllSecurityEvents()
+    suspend fun deleteSecurityEventsBefore(time: Long)
 
     fun observeVaultEvidence(): Flow<List<VaultEvidence>>
     fun getVaultEvidence(id: String): Flow<VaultEvidence?>
@@ -41,6 +43,12 @@ interface SecurityRepository {
 
     val notificationAlertsEnabled: Flow<Boolean>
     suspend fun setNotificationAlerts(enabled: Boolean)
+
+    val relockDelay: Flow<RelockDelay>
+    suspend fun setRelockDelay(delay: RelockDelay)
+
+    val keepActivityDays: Flow<Int>
+    suspend fun setKeepActivityDays(days: Int)
 
     val welcomeSeen: Flow<Boolean>
     suspend fun setWelcomeSeen(seen: Boolean = true)
@@ -82,6 +90,10 @@ class DefaultSecurityRepository(
 
     override suspend fun deleteAllSecurityEvents() {
         securityEventDao.deleteAllEvents()
+    }
+
+    override suspend fun deleteSecurityEventsBefore(time: Long) {
+        securityEventDao.deleteEventsBefore(time)
     }
 
     // --- Vault Evidence ---
@@ -136,6 +148,12 @@ class DefaultSecurityRepository(
 
     override val notificationAlertsEnabled: Flow<Boolean> = preferences.notificationAlertsEnabled
     override suspend fun setNotificationAlerts(enabled: Boolean) = preferences.setNotificationAlerts(enabled)
+
+    override val relockDelay: Flow<RelockDelay> = preferences.relockDelay
+    override suspend fun setRelockDelay(delay: RelockDelay) = preferences.setRelockDelay(delay)
+
+    override val keepActivityDays: Flow<Int> = preferences.keepActivityDays
+    override suspend fun setKeepActivityDays(days: Int) = preferences.setKeepActivityDays(days)
 
     override val welcomeSeen: Flow<Boolean> = preferences.welcomeSeen
     override suspend fun setWelcomeSeen(seen: Boolean) = preferences.setWelcomeSeen(seen)

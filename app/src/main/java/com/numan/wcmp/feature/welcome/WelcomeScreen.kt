@@ -54,7 +54,7 @@ import com.numan.wcmp.ui.theme.Neon
 import com.numan.wcmp.ui.theme.balanced
 import kotlinx.coroutines.launch
 
-/** What WCMP does, in three pages. Only things it really does belong here. */
+/** What WCMP does, in four pages. Only things it really does belong here. */
 private enum class Page(
     @StringRes val title: Int,
     @StringRes val body: Int,
@@ -63,6 +63,7 @@ private enum class Page(
 ) {
     LOCK(R.string.welcome_lock_title, R.string.welcome_lock_body, null, R.drawable.ic_eye, R.drawable.ic_fingerprint, R.drawable.ic_user_x),
     PHOTO(R.string.welcome_photo_title, R.string.welcome_photo_body, R.drawable.ic_person, R.drawable.ic_camera, R.drawable.ic_clock, R.drawable.ic_images),
+    WATCH(R.string.welcome_watch_title, R.string.welcome_watch_body, R.drawable.ic_eye, R.drawable.ic_lock_open, R.drawable.ic_apps, R.drawable.ic_clock),
     PRIVATE(R.string.welcome_private_title, R.string.welcome_private_body, null, R.drawable.ic_wifi_off, R.drawable.ic_lock, R.drawable.ic_trash)
 }
 

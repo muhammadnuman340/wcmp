@@ -158,6 +158,12 @@ private fun Name() {
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center
         )
+        Text(
+            stringResource(R.string.slogan),
+            style = MaterialTheme.typography.titleMedium.balanced,
+            color = MaterialTheme.colorScheme.primary,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
