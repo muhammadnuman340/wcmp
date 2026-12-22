@@ -1,6 +1,10 @@
 package com.numan.wcmp.feature.protection
 import androidx.compose.material3.MaterialTheme
 
+import android.Manifest
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +29,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,7 +43,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.numan.wcmp.core.permissions.SystemSettings
+import com.numan.wcmp.feature.privacy.AccessibilityDisclosureDialog
 import com.numan.wcmp.core.permissions.AndroidCapability
 import com.numan.wcmp.core.permissions.CapabilityStatus
 import com.numan.wcmp.domain.security.SecurityEngineState
@@ -66,8 +72,26 @@ fun ProtectionScreen(
     val uiState by viewModel.uiState.collectAsState()
     var showStopConfirmation by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
+    var showAccessibilityDisclosure by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+
+    // Also re-checks when the user comes back from system settings
+    LifecycleResumeEffect(Unit) {
         viewModel.refreshCapabilities()
+        onPauseOrDispose { }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        viewModel.refreshCapabilities()
+        val activity = context as? Activity
+        // Android no longer shows the prompt after repeated denials, so send the user to app settings
+        if (!granted && activity != null &&
+            !activity.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)
+        ) {
+            SystemSettings.openAppDetails(context)
+        }
     }
 
     Column(
@@ -97,7 +121,10 @@ fun ProtectionScreen(
                             SecurityEngineState.DISABLED -> {
                                 viewModel.startProtection()
                             }
-                            SecurityEngineState.WAITING_FOR_ACCESS, SecurityEngineState.ERROR -> {
+                            SecurityEngineState.WAITING_FOR_ACCESS -> {
+                                showAccessibilityDisclosure = true
+                            }
+                            SecurityEngineState.ERROR -> {
                                 viewModel.startProtection()
                             }
                         }
@@ -112,16 +139,16 @@ fun ProtectionScreen(
                         title = "Accessibility access required",
                         subtitle = "WCMP needs Accessibility permission to monitor foreground apps and protect them.",
                         actionText = "FIX ACCESS",
-                        onAction = { viewModel.startProtection() }
+                        onAction = { showAccessibilityDisclosure = true }
                     )
                 }
             } else if (uiState.getCapabilityState(AndroidCapability.CAMERA)?.status != CapabilityStatus.GRANTED) {
                 item {
                     ActionRequiredCard(
                         title = "Camera permission required",
-                        subtitle = "WCMP needs Camera permission to capture intruder photos.",
+                        subtitle = "Lets WCMP take a front camera photo when unlocking a protected app fails or is cancelled. Photos are encrypted and stay on this phone.",
                         actionText = "GRANT",
-                        onAction = { viewModel.refreshCapabilities() }
+                        onAction = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) }
                     )
                 }
             }
@@ -241,6 +268,16 @@ fun ProtectionScreen(
                 Spacer(modifier = Modifier.height(24.dp))
             }
         }
+    }
+
+    if (showAccessibilityDisclosure) {
+        AccessibilityDisclosureDialog(
+            onAgree = {
+                showAccessibilityDisclosure = false
+                SystemSettings.openAccessibility(context)
+            },
+            onDecline = { showAccessibilityDisclosure = false }
+        )
     }
 
     if (showStopConfirmation) {

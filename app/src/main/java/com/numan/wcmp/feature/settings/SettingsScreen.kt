@@ -48,6 +48,8 @@ import com.numan.wcmp.core.permissions.CapabilityStatus
 import com.numan.wcmp.data.WcmpRepositoryProvider
 import com.numan.wcmp.feature.settings.components.DiagnosticsScreen
 import com.numan.wcmp.feature.settings.viewmodel.SettingsViewModel
+import com.numan.wcmp.feature.privacy.PrivacyPolicyDialog
+import com.numan.wcmp.ui.components.SecondaryWcmpButton
 import com.numan.wcmp.ui.components.WcmpCard
 import com.numan.wcmp.ui.components.WcmpTopBar
 
@@ -480,6 +482,10 @@ private fun NotificationSettingsCard(
 
 @Composable
 private fun PrivacySecurityCard() {
+    var showPolicy by remember { mutableStateOf(false) }
+    if (showPolicy) {
+        PrivacyPolicyDialog(onDismiss = { showPolicy = false })
+    }
     SettingsCard(
         title = "Privacy & Security",
         subtitle = "Privacy controls and security settings.",
@@ -492,6 +498,11 @@ private fun PrivacySecurityCard() {
         SettingsRowStatus("Cloud evidence upload", "DISABLED (No Cloud)", MaterialTheme.colorScheme.tertiary)
         SettingsRowStatus("Analytics/Tracking", "DISABLED", MaterialTheme.colorScheme.tertiary)
         SettingsRowStatus("App-private storage", "ACTIVE", MaterialTheme.colorScheme.tertiary)
+        SecondaryWcmpButton(
+            text = "PRIVACY POLICY",
+            onClick = { showPolicy = true },
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
@@ -537,7 +548,7 @@ private fun AboutWcmpCard() {
     ) {
         SettingsRowStatus("Name", "WCMP")
         SettingsRowStatus("Description", "Who Checked My Phone")
-        SettingsRowStatus("Version", "1.0.0 (Debug)")
+        SettingsRowStatus("Version", com.numan.wcmp.BuildConfig.VERSION_NAME)
         SettingsRowStatus("Architecture", "Local-first Security Engine")
     }
 }

@@ -59,9 +59,9 @@ fun RulesScreen(
             ProtectionRuleItem(
                 id = "rule_1",
                 name = "Intruder Photo Capture",
-                description = "Automatically triggers front camera photo capture whenever a protected application is launched without authorization.",
+                description = "Automatically triggers front camera photo capture when unlocking a protected app fails or is cancelled.",
                 status = ProtectionRuleStatus.ACTIVE,
-                trigger = "Protected App Launched",
+                trigger = "Unlock Failed or Cancelled",
                 target = "App Lock Protected Apps",
                 action = "Front Camera Photo",
                 stealthMode = true,
@@ -70,11 +70,11 @@ fun RulesScreen(
             ProtectionRuleItem(
                 id = "rule_2",
                 name = "Failed Biometric Audio Log",
-                description = "Silently records a 10-second ambient audio clip after two consecutive failed biometric or PIN unlock attempts.",
+                description = "Records a 10-second ambient audio clip after two consecutive failed biometric or PIN unlock attempts.",
                 status = ProtectionRuleStatus.NOT_IMPLEMENTED,
                 trigger = "Failed Biometric Auth (2x)",
                 target = "Lock Screen / Vault",
-                action = "10s Silent Audio Clip",
+                action = "10s Audio Clip",
                 stealthMode = true,
                 retryLimit = 2
             ),

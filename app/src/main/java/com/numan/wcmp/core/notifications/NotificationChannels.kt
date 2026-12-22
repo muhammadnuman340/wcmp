@@ -26,7 +26,7 @@ object NotificationChannels {
                 "Security Service",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Silent foreground security monitoring and capture"
+                description = "Shown while WCMP takes a security photo"
                 setShowBadge(false)
             }
             manager.createNotificationChannel(channel)

@@ -4,10 +4,10 @@
 - **Application ID**: `com.numan.wcmp`
 - **Version**: `1.0.0-rc1` (Version Code: 1)
 - **Min SDK**: 29
-- **Target SDK**: 35
+- **Target SDK**: 36
 
 ## 2. Build Environment
-- **Compile SDK**: 35
+- **Compile SDK**: 36
 - **Kotlin**: 1.9.24
 - **AGP**: 8.5.2
 - **Java**: 11

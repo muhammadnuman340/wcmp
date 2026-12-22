@@ -3,6 +3,7 @@ package com.numan.wcmp.feature.applock
 import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
+import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.biometric.BiometricManager
@@ -47,6 +48,10 @@ class AppLockActivity : FragmentActivity() {
             WindowManager.LayoutParams.FLAG_SECURE,
             WindowManager.LayoutParams.FLAG_SECURE
         )
+
+        // Android 16 no longer calls onBackPressed for back gestures. Without this callback,
+        // going back would close the lock screen and reveal the protected app.
+        onBackPressedDispatcher.addCallback(this) { goHome() }
 
         val packageName = intent.getStringExtra("EXTRA_PACKAGE_NAME") ?: return finish()
         val applicationName = intent.getStringExtra("EXTRA_APPLICATION_NAME")
@@ -130,11 +135,5 @@ class AppLockActivity : FragmentActivity() {
         }
         startActivity(homeIntent)
         finish()
-    }
-
-    @Deprecated("Deprecated in Java")
-    @android.annotation.SuppressLint("MissingSuperCall")
-    override fun onBackPressed() {
-        goHome()
     }
 }

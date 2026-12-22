@@ -22,7 +22,7 @@ enum class AndroidCapability(
     LOCATION(
         id = "android.permission.ACCESS_FINE_LOCATION",
         displayName = "Location",
-        description = "Allows WCMP to track where the device was accessed.",
+        description = "Saves where the device was when an unlock attempt failed.",
         category = CapabilityCategory.RUNTIME_PERMISSION,
         isImplemented = false
     ),
@@ -46,15 +46,15 @@ enum class AndroidCapability(
         isImplemented = true
     ),
     PACKAGE_VISIBILITY(
-        id = "android.permission.QUERY_ALL_PACKAGES",
+        id = "launcher_package_queries",
         displayName = "Package Visibility",
         description = "Allows WCMP to discover installed apps for protection.",
         category = CapabilityCategory.MANIFEST_BEHAVIOR
     ),
     FOREGROUND_SERVICE(
         id = "android.permission.FOREGROUND_SERVICE",
-        displayName = "Background Surveillance",
-        description = "Allows WCMP to monitor the device in the background.",
+        displayName = "Background Protection",
+        description = "Allows WCMP to keep App Lock running in the background.",
         category = CapabilityCategory.MANIFEST_BEHAVIOR,
         isImplemented = false
     )
