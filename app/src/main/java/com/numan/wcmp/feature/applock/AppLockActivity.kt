@@ -3,6 +3,7 @@ package com.numan.wcmp.feature.applock
 import android.content.Intent
 import android.os.Bundle
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -44,6 +45,12 @@ class AppLockActivity : FragmentActivity() {
     private var saving: Job? = null
     private var leaving: Job? = null
 
+    /** When this screen was last hidden, until it is back. What was going on then belongs to an earlier visit. */
+    private var hiddenAt: Long? = null
+
+    /** The answer to a question that was called off can still be on its way. */
+    private var mayGetOldAnswer = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         secureWindow()
@@ -75,21 +82,44 @@ class AppLockActivity : FragmentActivity() {
         }
     }
 
-    /** A second locked app was opened while this screen was still up. */
+    /**
+     * A locked app was opened: another one while this screen was up, or any after it was hidden.
+     * The same app opening one more window while this screen is up is not a new visit.
+     */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         val previous = lockedPackage
         if (!readTarget(intent)) return
-        if (lockedPackage != previous) {
-            authJob?.cancel()
-            leaving?.cancel()
-            prompt = LockPrompt.WAITING
+        val hiddenAt = hiddenAt
+        if (hiddenAt == null && lockedPackage == previous) return
+
+        // They left while they were being asked, and nobody has written that down yet
+        if (hiddenAt != null && authJob?.isActive == true) {
+            WcmpRepositoryProvider.getAppLockController(applicationContext).onLeftUnseen(previous, hiddenAt)
         }
+        startOver()
+    }
+
+    /** Nothing from an earlier visit may open the app, or send someone away. */
+    private fun startOver() {
+        if (authJob?.isActive == true) mayGetOldAnswer = true
+        authJob?.cancel()
+        leaving?.cancel()
+        prompt = LockPrompt.WAITING
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (isChangingConfigurations) return
+        hiddenAt = System.currentTimeMillis()
+        // Not when the screen is on: some phones ask for the PIN on a screen that covers this one
+        if (!isScreenOn() && (authJob?.isActive == true || leaving?.isActive == true)) startOver()
     }
 
     override fun onResume() {
         super.onResume()
+        hiddenAt = null
         // The user may have just set a screen lock in Android settings
         if (prompt == LockPrompt.NO_SCREEN_LOCK && DeviceAuth.isAvailable(this)) {
             prompt = LockPrompt.WAITING
@@ -109,13 +139,26 @@ class AppLockActivity : FragmentActivity() {
         val target = lockedPackage
         prompt = LockPrompt.WAITING
         authJob = lifecycleScope.launch {
-            // The phone ignores the request, without telling us, unless this screen is in front
-            withResumed {}
-            val result = AndroidWcmpAuthenticator(
-                activity = this@AppLockActivity,
-                title = getString(R.string.unlock_app, lockedName),
-                subtitle = getString(R.string.unlock_subtitle)
-            ).authenticate()
+            var result: AuthenticationResult
+            var tooFast = 0
+            do {
+                // The phone ignores the request, without telling us, unless this screen is in front
+                withResumed {}
+                if (mayGetOldAnswer) {
+                    // It goes to whichever question is open, so let it pass before asking a new one
+                    delay(OLD_ANSWER_MILLIS)
+                    mayGetOldAnswer = false
+                }
+                val askedAt = SystemClock.elapsedRealtime()
+                result = AndroidWcmpAuthenticator(
+                    activity = this@AppLockActivity,
+                    title = getString(R.string.unlock_app, lockedName),
+                    subtitle = getString(R.string.unlock_subtitle)
+                ).authenticate()
+                // Nobody closes it this quickly, so that was the end of an earlier question
+                val isOldAnswer = result == AuthenticationResult.CANCELLED &&
+                    SystemClock.elapsedRealtime() - askedAt < OLD_ANSWER_MILLIS
+            } while (isOldAnswer && ++tooFast < 3)
 
             // The phone going to sleep also ends the check, but nobody walked away
             if (result == AuthenticationResult.CANCELLED && !isScreenOn()) return@launch
@@ -179,6 +222,7 @@ class AppLockActivity : FragmentActivity() {
     }
 
     companion object {
+        private const val OLD_ANSWER_MILLIS = 200L
         const val EXTRA_PACKAGE_NAME = "EXTRA_PACKAGE_NAME"
         const val EXTRA_APPLICATION_NAME = "EXTRA_APPLICATION_NAME"
     }

@@ -4,13 +4,14 @@ import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import com.numan.wcmp.phonetest.Phone.asksForPin
+import com.numan.wcmp.phonetest.Phone.assertCovered
 import com.numan.wcmp.phonetest.Phone.back
-import com.numan.wcmp.phonetest.Phone.closePin
 import com.numan.wcmp.phonetest.Phone.device
 import com.numan.wcmp.phonetest.Phone.enterPin
 import com.numan.wcmp.phonetest.Phone.fact
 import com.numan.wcmp.phonetest.Phone.find
 import com.numan.wcmp.phonetest.Phone.front
+import com.numan.wcmp.phonetest.Phone.giveUp
 import com.numan.wcmp.phonetest.Phone.home
 import com.numan.wcmp.phonetest.Phone.openActivityTab
 import com.numan.wcmp.phonetest.Phone.openNotes
@@ -41,14 +42,6 @@ class LockTest {
     @Before
     fun setUp() = setUpWcmp()
 
-    private fun assertStaysHidden(what: String) {
-        waitForLock()
-        repeat(10) {
-            assertFalse("The notes can be read after $what", seesSecret)
-            SystemClock.sleep(200)
-        }
-    }
-
     private fun unlockNotes() {
         openNotes()
         waitForLock()
@@ -69,7 +62,7 @@ class LockTest {
         home()
         SystemClock.sleep(500)
         openNotes()
-        assertStaysHidden("leaving and coming back")
+        assertCovered("leaving and coming back")
     }
 
     @Test
@@ -77,7 +70,7 @@ class LockTest {
         unlockNotes()
         screenOff()
         wakeAndUnlock()
-        assertStaysHidden("the screen was off")
+        assertCovered("the screen was off")
     }
 
     @Test
@@ -107,7 +100,7 @@ class LockTest {
         waitForLock()
         home()
         openNotes()
-        assertStaysHidden("pressing Home and coming back")
+        assertCovered("pressing Home and coming back")
         home()
         device.pressRecentApps()
         device.waitForIdle(2000)
@@ -122,8 +115,7 @@ class LockTest {
     fun givingUpLeavesAnEntryWithAPhoto() {
         openNotes()
         waitForLock()
-        closePin()
-        tap(text("Go back"))
+        giveUp()
         val saidSo = sees(text("Taking a photo"), 4)
         waitUntil("the phone's home screen", 12) { "launcher" in front().lowercase() }
         assertFalse(seesSecret)
@@ -137,15 +129,74 @@ class LockTest {
     fun pressingHomeStraightAwayStillLeavesAnEntry() {
         openNotes()
         waitForLock()
-        closePin()
-        tap(text("Go back"))
+        giveUp()
         device.pressHome()
         SystemClock.sleep(6000)
         val reason = openNewestTry("Left Secret notes without unlocking it")
         fact("Home pressed during the photo: ${reason ?: "there is a photo"}")
         assertTrue("No photo and no reason", reason != "none given")
         openNotes()
-        assertStaysHidden("Home was pressed during the photo")
+        assertCovered("Home was pressed during the photo")
+    }
+
+    /** Found here: the lock went away by itself, because the last visit had not finished. */
+    @Test
+    fun openingItAgainRightAfterGivingUpAsksAgain() {
+        openNotes()
+        waitForLock()
+        giveUp()
+        SystemClock.sleep(600)
+        openNotes()
+        assertCovered("giving up and opening it again", forSeconds = 7)
+        assertTrue("The lock went away by itself. In front: ${front()}", asksForPin(3) || sees(text("Unlock")))
+        enterPin()
+        waitUntil("the notes opening after the PIN") { seesSecret }
+    }
+
+    /** Found here: a PIN that was entered while the lock was hidden opened the app much later. */
+    @Test
+    fun aPinEnteredEarlierDoesNotOpenItLater() {
+        openNotes()
+        waitForLock()
+        asksForPin(5)
+        Phone.shell("am start -W -n ${Phone.WCMP}/.MainActivity")
+        SystemClock.sleep(1000)
+        if (asksForPin()) enterPin() else fact("Android closed the PIN itself when WCMP came to the front")
+        home()
+        SystemClock.sleep(3000)
+        openNotes()
+        assertCovered("entering the PIN earlier, somewhere else", forSeconds = 4)
+    }
+
+    /** WCMP suggests locking Settings. On Android 10 that app also shows the PIN screen. */
+    @Test
+    fun lockingSettingsToo() {
+        lockSettings(true)
+        try {
+            unlockNotes()
+            home()
+            Phone.shell("am start -W -a android.settings.SETTINGS")
+            waitForLock()
+            enterPin()
+            waitUntil("Settings opening after the PIN") { "com.android.settings" in front() && !asksForPin() }
+        } finally {
+            home()
+            lockSettings(false)
+        }
+    }
+
+    private fun lockSettings(on: Boolean) {
+        Phone.openTab("Apps")
+        tap(textWith("Search apps"), 3)
+        Phone.shell("input text Settings")
+        SystemClock.sleep(800)
+        // The row, not the search field above it or the tab below it
+        val rows = device.findObjects(text("Settings")).filter { it.className != "android.widget.EditText" }
+        rows.minByOrNull { it.visibleBounds.top }!!.click()
+        find(text(if (on) "Locked (2)" else "Locked (1)"))
+        back()
+        home()
+        Phone.shell("am force-stop com.android.settings")
     }
 
     /** @return null when it has a photo, or else what WCMP says about it. */
@@ -178,7 +229,7 @@ class LockTest {
         home()
         Phone.setAccess(true)
         openNotes()
-        assertStaysHidden("the access came back")
+        assertCovered("the access came back")
         openActivityTab()
         tap(text("Your apps weren't locked"))
         find(textWith("access was turned off in Android settings"))
@@ -198,7 +249,7 @@ class LockTest {
         waitForLock()
         home()
         Phone.openTab("Home")
-        Phone.scrollTo(text("Stop watching")).click()
+        Phone.scrollTo(text("Stop")).click()
         find(text("While you were away"))
         val report = Phone.screenText()
         fact("Report: " + report.lines().filter { "opened" in it || "locked" in it || "unlocked" in it })
@@ -215,8 +266,7 @@ class LockTest {
         if (sees(allow, 4)) tap(allow)
         openNotes()
         waitForLock()
-        closePin()
-        tap(text("Go back"))
+        giveUp()
         waitUntil("the phone's home screen", 12) { "launcher" in front().lowercase() }
         device.openNotification()
         val notification = textWith("to open")

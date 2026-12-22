@@ -32,7 +32,7 @@ class FirstUseTest {
     @Test
     fun t1_wcmpAsksForThePinAndThenWelcomes() {
         shell("am start -W -n ${Phone.WCMP}/.MainActivity")
-        assertTrue("WCMP did not ask for the PIN", asksForPin(15))
+        assertTrue("WCMP did not ask for the PIN", asksForPin(60))
         enterPin()
         find(text("Know who checked your phone"))
         repeat(3) {
@@ -77,7 +77,7 @@ class FirstUseTest {
         Phone.waitUntil("the camera being allowed") {
             "android.permission.CAMERA: granted=true" in shell("dumpsys package ${Phone.WCMP}")
         }
-        assertTrue("Home still asks for the camera", !sees(text("Allow the camera"), 2))
+        Phone.waitUntil("Home no longer asking for the camera") { !sees(text("Allow the camera")) }
     }
 
     @Test

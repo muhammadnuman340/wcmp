@@ -125,6 +125,19 @@ class AppLockController(
         }
     }
 
+    /**
+     * Someone left while they were being asked, and WCMP only finds out now that the app is opened
+     * again. There is no photo, because whoever is there now may be somebody else.
+     */
+    fun onLeftUnseen(packageName: String, time: Long) {
+        coroutineScope.launch {
+            val entry = entryFor(packageName, AuthenticationResult.CANCELLED, time, sessionId = null)
+                .copy(photoProblem = PhotoProblem.SCREEN_GONE.name)
+            securityRepository.insertSecurityEvent(entry)
+            onFailedTry(entry.applicationLabel)
+        }
+    }
+
     private suspend fun addPhoto(entry: SecurityEventEntity, trigger: EvidenceTrigger) {
         val result = evidenceCoordinator.requestCapture(
             EvidenceCaptureRequest(

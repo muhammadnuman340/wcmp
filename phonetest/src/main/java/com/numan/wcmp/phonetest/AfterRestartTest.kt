@@ -58,8 +58,8 @@ class AfterRestartTest {
     fun t3_olderPhotosStillOpen() {
         openTab("Activity")
         tap(text("Photos"))
-        val photo = androidx.test.uiautomator.By.clickable(true).desc(java.util.regex.Pattern.compile(".*(Secret notes|Test photo).*"))
-        assertTrue("There are no photos to open", sees(photo, 5))
+        val photo = androidx.test.uiautomator.By.desc(java.util.regex.Pattern.compile(".*(Secret notes|Test photo).*"))
+        if (!sees(photo, 5)) Phone.fail("There are no photos to open")
         tap(photo)
         find(text("Encrypted on this phone"))
         assertTrue("The photo did not open", sees(androidx.test.uiautomator.By.desc("Front camera photo from this try"), 5))

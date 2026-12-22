@@ -13,6 +13,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -30,6 +31,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import com.numan.wcmp.core.evidence.CameraScreen
 import com.numan.wcmp.core.monitoring.AccessibilityForegroundMonitor
+import com.numan.wcmp.core.monitoring.WcmpAccessibilityService
 import com.numan.wcmp.data.WcmpRepositoryProvider
 import com.numan.wcmp.data.local.apps.DefaultInstalledAppDataSource
 import com.numan.wcmp.data.local.database.entity.SecurityEventEntity
@@ -435,6 +437,76 @@ class LockedAppFlowTest {
                 scenario.moveToState(Lifecycle.State.RESUMED)
                 waitFor("Messages is locked")
             }
+        }
+    }
+
+    /** Found on a virtual phone: whoever opened the app again was sent to the home screen. */
+    @Test
+    fun `opening the app again during the photo asks again, and does not send anyone away`() {
+        val photoIsDone = CompletableDeferred<Unit>()
+        var isSaved = false
+        withCamera({
+            photoIsDone.await()
+            isSaved = true
+            EvidenceCaptureResult.RejectedByPolicy
+        }) {
+            ActivityScenario.launch<AppLockActivity>(lockIntent("com.chat", "Messages")).use { scenario ->
+                waitFor("Messages is locked")
+                lateinit var screen: AppLockActivity
+                scenario.onActivity {
+                    screen = it
+                    it.onBackPressedDispatcher.onBackPressed()
+                }
+                waitFor("Going back")
+                scenario.moveToState(Lifecycle.State.CREATED)
+                scenario.onActivity {
+                    InstrumentationRegistry.getInstrumentation()
+                        .callActivityOnNewIntent(it, lockIntent("com.chat", "Messages"))
+                }
+                scenario.moveToState(Lifecycle.State.RESUMED)
+                photoIsDone.complete(Unit)
+                waitOffScreen { isSaved }
+                repeat(20) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    Thread.sleep(10)
+                }
+                assertFalse(screen.isFinishing)
+                compose.onNodeWithText("Going back").assertDoesNotExist()
+            }
+        }
+    }
+
+    /** Android 10 asks for the PIN on a screen of the Settings app. */
+    @Test
+    fun `the phone's own PIN screen is never locked, but Settings can be`() {
+        val service = Robolectric.buildService(WcmpAccessibilityService::class.java).create().get()
+        fun open(packageName: String, className: String) = service.onAccessibilityEvent(
+            AccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED).apply {
+                this.packageName = packageName
+                this.className = className
+            }
+        )
+        fun inFront() = AccessibilityForegroundMonitor.foregroundApp.value?.packageName
+
+        try {
+            AccessibilityForegroundMonitor.start()
+            AccessibilityForegroundMonitor.onServiceConnected()
+            open("com.chat", "com.chat.Main")
+            assertEquals("com.chat", inFront())
+            listOf(
+                "com.android.settings.password.ConfirmDeviceCredentialActivity\$InternalActivity",
+                "com.android.settings.password.ConfirmLockPassword",
+                "com.android.settings.password.ConfirmLockPattern"
+            ).forEach {
+                open("com.android.settings", it)
+                assertEquals(it, "com.chat", inFront())
+            }
+            open("com.android.settings", "com.android.settings.Settings")
+            assertEquals("com.android.settings", inFront())
+        } finally {
+            // The other tests start with the access off
+            AccessibilityForegroundMonitor.onServiceDisconnected()
+            AccessibilityForegroundMonitor.stop()
         }
     }
 

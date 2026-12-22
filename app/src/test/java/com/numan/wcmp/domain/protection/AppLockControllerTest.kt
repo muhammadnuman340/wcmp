@@ -217,4 +217,16 @@ class AppLockControllerTest {
         controllerWith(camera).onAuthenticationCompleted("com.protected", AuthenticationResult.SUCCESS)
         assertEquals("AUTHENTICATION_SUCCESS", saved.single().type)
     }
+
+    @Test
+    fun `leaving that is noticed later has the time it happened, and no photo of whoever is there now`() {
+        val camera = object : EvidenceCaptureCoordinator {
+            override suspend fun requestCapture(request: EvidenceCaptureRequest) = error("No photo expected")
+        }
+        controllerWith(camera).onLeftUnseen("com.protected", time = 1234)
+        val entry = saved.single()
+        assertEquals("AUTHENTICATION_CANCELLED", entry.type)
+        assertEquals(1234, entry.timestamp)
+        assertEquals("SCREEN_GONE", entry.photoProblem)
+    }
 }

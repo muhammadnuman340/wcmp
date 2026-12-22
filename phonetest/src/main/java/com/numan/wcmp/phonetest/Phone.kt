@@ -239,16 +239,25 @@ object Phone {
         waitUntil("the notes being hidden", 3) { !seesSecret }
     }
 
-    /** From the PIN back to WCMP's own lock screen. */
-    fun closePin() {
+    /** Gives up: closes the PIN, which also leaves the lock screen. */
+    fun giveUp() {
         asksForPin(5)
         // The first time may only close the keyboard
         repeat(3) {
-            if (!asksForPin()) return@repeat
-            back()
-            SystemClock.sleep(700)
+            if (!asksForPin()) return
+            device.pressBack()
+            SystemClock.sleep(400)
         }
-        find(text("Go back"))
+    }
+
+    /** Whether someone could be reading the notes. */
+    fun assertCovered(what: String, forSeconds: Int = 2) {
+        waitForLock()
+        val end = SystemClock.elapsedRealtime() + forSeconds * 1000L
+        while (SystemClock.elapsedRealtime() < end) {
+            if (seesSecret) fail("The notes can be read after $what")
+            SystemClock.sleep(200)
+        }
     }
 
     fun openActivityTab() {

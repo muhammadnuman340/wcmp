@@ -63,6 +63,12 @@ class WcmpAccessibilityService : AccessibilityService() {
         val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
         if (imm?.enabledInputMethodList?.any { it.packageName == packageName } == true) return true
 
+        // Android 10 asks for the PIN on a screen of its Settings app. If that app is locked too,
+        // covering this one would make it impossible to unlock anything
+        if (className?.substringAfterLast('.')?.startsWith("ConfirmLock") == true ||
+            className?.contains(".ConfirmDeviceCredential") == true
+        ) return true
+
         // The lock screen sits on top of the protected app, so it must not end that app's session
         return packageName == this.packageName &&
             className == AppLockActivity::class.java.name

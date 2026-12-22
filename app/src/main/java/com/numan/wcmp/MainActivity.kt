@@ -3,6 +3,7 @@ package com.numan.wcmp
 import android.content.Intent
 import android.os.Bundle
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
@@ -28,6 +29,7 @@ import com.numan.wcmp.feature.welcome.WelcomeScreen
 import com.numan.wcmp.ui.WcmpShell
 import com.numan.wcmp.ui.WcmpThemeFromSettings
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** WCMP itself, behind the same lock as the apps it protects. */
@@ -37,6 +39,8 @@ class MainActivity : FragmentActivity() {
     private var prompt by mutableStateOf(LockPrompt.WAITING)
     private var authJob: Job? = null
     private var hasAsked = false
+    private var hiddenAt: Long? = null
+    private var mayGetOldAnswer = false
     private var opensActivity by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -85,6 +89,10 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        // An answer to a question from long ago must not open WCMP now
+        val hiddenFor = hiddenAt?.let { SystemClock.elapsedRealtime() - it } ?: 0
+        hiddenAt = null
+        if (hiddenFor > OLD_QUESTION_MILLIS) forgetQuestion()
         lock.onReturn()
         // With no PIN or fingerprint on the phone there is nothing to check against.
         // Home then asks the user to set one before anything can be locked.
@@ -102,8 +110,21 @@ class MainActivity : FragmentActivity() {
         // Android 10 checks the PIN on a screen of its own, which stops this one for a moment
         if (authJob?.isActive != true) hasAsked = false
         if (isChangingConfigurations) return
-        if (getSystemService(PowerManager::class.java).isInteractive) lock.onLeave() else lock.lock()
+        hiddenAt = SystemClock.elapsedRealtime()
+        if (getSystemService(PowerManager::class.java).isInteractive) {
+            lock.onLeave()
+        } else {
+            lock.lock()
+            forgetQuestion()
+        }
         forgetPhotosIfLocked()
+    }
+
+    private fun forgetQuestion() {
+        if (authJob?.isActive != true) return
+        authJob?.cancel()
+        hasAsked = false
+        mayGetOldAnswer = true
     }
 
     private fun askToUnlock() {
@@ -112,6 +133,11 @@ class MainActivity : FragmentActivity() {
         prompt = LockPrompt.WAITING
         authJob = lifecycleScope.launch {
             withResumed {}
+            if (mayGetOldAnswer) {
+                // It goes to whichever question is open, so let it pass before asking a new one
+                delay(200)
+                mayGetOldAnswer = false
+            }
             val result = AndroidWcmpAuthenticator(
                 activity = this@MainActivity,
                 title = getString(R.string.unlock_app, getString(R.string.app_name)),
@@ -132,6 +158,8 @@ class MainActivity : FragmentActivity() {
     }
 
     companion object {
+        /** Longer than anyone needs for a PIN. Android 10 hides this screen while it asks for one. */
+        private const val OLD_QUESTION_MILLIS = 120_000L
         const val EXTRA_OPENS_ACTIVITY = "EXTRA_OPENS_ACTIVITY"
     }
 }
