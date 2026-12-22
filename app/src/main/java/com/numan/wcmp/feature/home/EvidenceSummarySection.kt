@@ -40,8 +40,6 @@ fun EvidenceSummarySection(
     val vaultEvidence by repository.observeVaultEvidence().collectAsState(initial = emptyList())
 
     val photoCount = vaultEvidence.count { it.type == com.numan.wcmp.feature.vault.model.VaultEvidenceType.PHOTO }
-    val audioCount = vaultEvidence.count { it.type == com.numan.wcmp.feature.vault.model.VaultEvidenceType.AUDIO }
-    val locationCount = vaultEvidence.count { it.type == com.numan.wcmp.feature.vault.model.VaultEvidenceType.LOCATION }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -87,8 +85,6 @@ fun EvidenceSummarySection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     SummaryItem(title = "Photos", count = photoCount)
-                    SummaryItem(title = "Audio", count = audioCount)
-                    SummaryItem(title = "Location", count = locationCount)
                 }
 
                 Spacer(modifier = Modifier.height(20.dp))
@@ -129,53 +125,6 @@ fun EvidenceSummarySection(
                         Text(text = "Photo", style = MaterialTheme.typography.labelSmall)
                     }
 
-                    FilledTonalButton(
-                        onClick = {
-                            coroutineScope.launch {
-                                coordinator.requestCapture(
-                                    EvidenceCaptureRequest(
-                                        trigger = EvidenceTrigger.MANUAL_CAPTURE,
-                                        preferredType = EvidenceType.AUDIO_CLIP
-                                    )
-                                )
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(vertical = 10.dp, horizontal = 4.dp),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = WcmpIcons.Mic,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(text = "Audio", style = MaterialTheme.typography.labelSmall)
-                    }
-
-                    FilledTonalButton(
-                        onClick = {
-                            coroutineScope.launch {
-                                coordinator.requestCapture(
-                                    EvidenceCaptureRequest(
-                                        trigger = EvidenceTrigger.MANUAL_CAPTURE,
-                                        preferredType = EvidenceType.LOCATION_STAMP
-                                    )
-                                )
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(vertical = 10.dp, horizontal = 4.dp),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = WcmpIcons.Navigation,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(text = "GPS", style = MaterialTheme.typography.labelSmall)
-                    }
                 }
 
                 if (com.numan.wcmp.BuildConfig.DEBUG) {

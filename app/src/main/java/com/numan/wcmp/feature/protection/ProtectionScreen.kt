@@ -215,18 +215,6 @@ fun ProtectionScreen(
                             description = "Foreground evidence capture",
                             stateLabel = if (uiState.getCapabilityState(AndroidCapability.CAMERA)?.status == CapabilityStatus.GRANTED) "READY" else "REQUIRES ACCESS",
                             stateColor = if (uiState.getCapabilityState(AndroidCapability.CAMERA)?.status == CapabilityStatus.GRANTED) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
-                        ),
-                        ConfigItemUI(
-                            name = "Audio",
-                            description = "Foreground recording",
-                            stateLabel = if (uiState.getCapabilityState(AndroidCapability.MICROPHONE)?.status == CapabilityStatus.GRANTED) "READY" else "REQUIRES ACCESS",
-                            stateColor = if (uiState.getCapabilityState(AndroidCapability.MICROPHONE)?.status == CapabilityStatus.GRANTED) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
-                        ),
-                        ConfigItemUI(
-                            name = "Location",
-                            description = "One-shot location evidence",
-                            stateLabel = if (uiState.getCapabilityState(AndroidCapability.LOCATION)?.status == CapabilityStatus.GRANTED) "READY" else "REQUIRES ACCESS",
-                            stateColor = if (uiState.getCapabilityState(AndroidCapability.LOCATION)?.status == CapabilityStatus.GRANTED) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
                         )
                     )
                 )

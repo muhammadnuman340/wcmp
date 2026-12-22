@@ -103,8 +103,7 @@ class AppLockController(
                     val eventId = UUID.randomUUID().toString()
                     var capturedCount = 0
                     val captureTypes = listOf(
-                        EvidenceType.FRONT_CAMERA_PHOTO,
-                        EvidenceType.LOCATION_STAMP
+                        EvidenceType.FRONT_CAMERA_PHOTO
                     )
                     for (type in captureTypes) {
                         val captureResult = evidenceCoordinator.requestCapture(

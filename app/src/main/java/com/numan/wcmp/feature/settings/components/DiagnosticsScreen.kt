@@ -210,8 +210,6 @@ fun DiagnosticsScreen(
                 }
                 
                 DiagnosticRow("Camera", "Test camera access and functionality", getStatus(AndroidCapability.CAMERA), getColor(AndroidCapability.CAMERA))
-                DiagnosticRow("Microphone", "Test audio recording capability", getStatus(AndroidCapability.MICROPHONE), getColor(AndroidCapability.MICROPHONE))
-                DiagnosticRow("Location", "Test location services", getStatus(AndroidCapability.LOCATION), getColor(AndroidCapability.LOCATION))
                 DiagnosticRow("Notifications", "Test notification alerts", getStatus(AndroidCapability.NOTIFICATIONS), getColor(AndroidCapability.NOTIFICATIONS))
                 DiagnosticRow("Accessibility", "Test foreground monitoring capability", getStatus(AndroidCapability.ACCESSIBILITY_SERVICE), getColor(AndroidCapability.ACCESSIBILITY_SERVICE))
                 DiagnosticRow("Usage Access", "Test usage history access", getStatus(AndroidCapability.USAGE_ACCESS), getColor(AndroidCapability.USAGE_ACCESS))
@@ -230,18 +228,6 @@ fun DiagnosticsScreen(
                     title = "Camera Pipeline Test",
                     testState = if (testState is EvidenceTestState.Running) "RUNNING" else "READY",
                     onClick = { viewModel.runPipelineTest(EvidenceType.FRONT_CAMERA_PHOTO) }
-                )
-                
-                PipelineTestCard(
-                    title = "Audio Pipeline Test",
-                    testState = if (testState is EvidenceTestState.Running) "RUNNING" else "READY",
-                    onClick = { viewModel.runPipelineTest(EvidenceType.AUDIO_CLIP) }
-                )
-                
-                PipelineTestCard(
-                    title = "Location Pipeline Test",
-                    testState = if (testState is EvidenceTestState.Running) "RUNNING" else "READY",
-                    onClick = { viewModel.runPipelineTest(EvidenceType.LOCATION_STAMP) }
                 )
                 
                 if (testState is EvidenceTestState.Success) {

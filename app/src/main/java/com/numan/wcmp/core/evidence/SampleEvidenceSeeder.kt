@@ -24,7 +24,7 @@ import java.util.Locale
 import java.util.UUID
 
 /**
- * Seeds verified, cryptographically valid sample evidence (Photo, Audio, Location)
+ * Seeds a verified, cryptographically valid sample photo
  * into encrypted storage and Room DB so the Evidence Vault is immediately populated
  * and fully verifiable.
  */
@@ -101,50 +101,7 @@ object SampleEvidenceSeeder {
         repository.insertVaultEvidence(photoEvidence)
         createdCount++
 
-        // 2. Seed Real Valid Audio Evidence (Encrypted Audio Payload)
-        val audioId = UUID.randomUUID().toString()
-        val plainAudioFile = File(context.cacheDir, "sample_audio_$audioId.bin")
-        plainAudioFile.writeBytes("WCMP_AUDIO_SURVEILLANCE_STREAM_${UUID.randomUUID()}".toByteArray())
-        val encAudioFile = File(evidenceDir, "evidence_$audioId.enc")
-        EvidenceCrypto.encryptFile(
-            keyManager = keyManager,
-            plaintextFile = plainAudioFile,
-            encryptedFile = encAudioFile,
-            version = EvidenceEncryptionVersion.V1
-        )
 
-        val audioEvidence = VaultEvidence(
-            id = audioId,
-            title = "Ambient Microphone Audio Clip",
-            type = VaultEvidenceType.AUDIO,
-            relatedEvent = "Background Tamper Sensor Alert",
-            timestamp = dateFormat.format(Date(now - 120000)),
-            size = "${(encAudioFile.length() / 1024).coerceAtLeast(1)} KB",
-            category = VaultCategory.AUDIO,
-            isEncrypted = true,
-            encryptionVersion = EvidenceEncryptionVersion.V1
-        )
-        repository.insertVaultEvidence(audioEvidence)
-        createdCount++
-
-        // 3. Seed Real Valid Location Evidence (GPS Coordinates in Room DB)
-        val locId = UUID.randomUUID().toString()
-        val locEvidence = VaultEvidence(
-            id = locId,
-            title = "Incident Geolocation Fix",
-            type = VaultEvidenceType.LOCATION,
-            relatedEvent = "Perimeter Breach Trigger",
-            timestamp = dateFormat.format(Date(now)),
-            size = "1.2 KB",
-            category = VaultCategory.OTHER,
-            latitude = 33.6844,
-            longitude = 73.0479,
-            accuracyMeters = 3.8f,
-            altitude = 512.0,
-            isEncrypted = false
-        )
-        repository.insertVaultEvidence(locEvidence)
-        createdCount++
 
         // Update session manager evidence count if active
         val sessionManager = WcmpRepositoryProvider.getSecuritySessionManager()

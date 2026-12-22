@@ -32,8 +32,6 @@ fun CreateProtectionRuleScreen(
 
     val actions = listOf(
         "Capture Front Camera Photo",
-        "Record 10s Audio Clip",
-        "Log GPS Location Stamp",
         "Lock Device Immediately"
     )
 

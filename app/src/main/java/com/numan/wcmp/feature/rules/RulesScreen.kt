@@ -66,28 +66,6 @@ fun RulesScreen(
                 action = "Front Camera Photo",
                 stealthMode = true,
                 retryLimit = 2
-            ),
-            ProtectionRuleItem(
-                id = "rule_2",
-                name = "Failed Biometric Audio Log",
-                description = "Records a 10-second ambient audio clip after two consecutive failed biometric or PIN unlock attempts.",
-                status = ProtectionRuleStatus.NOT_IMPLEMENTED,
-                trigger = "Failed Biometric Auth (2x)",
-                target = "Lock Screen / Vault",
-                action = "10s Audio Clip",
-                stealthMode = true,
-                retryLimit = 2
-            ),
-            ProtectionRuleItem(
-                id = "rule_3",
-                name = "After-Hours Location Stamp",
-                description = "Stamps current device GPS coordinates whenever device access occurs outside designated safe hours (10 PM - 6 AM).",
-                status = ProtectionRuleStatus.DISABLED,
-                trigger = "Access (10 PM - 6 AM)",
-                target = "Device Foreground",
-                action = "Log GPS Location Stamp",
-                stealthMode = false,
-                retryLimit = 1
             )
         )
     }

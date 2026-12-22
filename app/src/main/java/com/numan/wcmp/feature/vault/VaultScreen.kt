@@ -118,9 +118,7 @@ fun VaultScreen(
                 VaultSecurityHero(
                     overallHealth = overallHealth,
                     evidenceCount = realVaultData.size,
-                    photosCount = realVaultData.count { it.evidence.type == VaultEvidenceType.PHOTO },
-                    audioCount = realVaultData.count { it.evidence.type == VaultEvidenceType.AUDIO },
-                    locationCount = realVaultData.count { it.evidence.type == VaultEvidenceType.LOCATION }
+                    photosCount = realVaultData.count { it.evidence.type == VaultEvidenceType.PHOTO }
                 )
             }
             item {
@@ -131,26 +129,6 @@ fun VaultScreen(
                                 EvidenceCaptureRequest(
                                     trigger = EvidenceTrigger.MANUAL_CAPTURE,
                                     preferredType = EvidenceType.FRONT_CAMERA_PHOTO
-                                )
-                            )
-                        }
-                    },
-                    onCaptureAudio = {
-                        coroutineScope.launch {
-                            coordinator.requestCapture(
-                                EvidenceCaptureRequest(
-                                    trigger = EvidenceTrigger.MANUAL_CAPTURE,
-                                    preferredType = EvidenceType.AUDIO_CLIP
-                                )
-                            )
-                        }
-                    },
-                    onCaptureLocation = {
-                        coroutineScope.launch {
-                            coordinator.requestCapture(
-                                EvidenceCaptureRequest(
-                                    trigger = EvidenceTrigger.MANUAL_CAPTURE,
-                                    preferredType = EvidenceType.LOCATION_STAMP
                                 )
                             )
                         }
@@ -183,26 +161,6 @@ fun VaultScreen(
                                     EvidenceCaptureRequest(
                                         trigger = EvidenceTrigger.MANUAL_CAPTURE,
                                         preferredType = EvidenceType.FRONT_CAMERA_PHOTO
-                                    )
-                                )
-                            }
-                        },
-                        onCaptureAudio = {
-                            coroutineScope.launch {
-                                coordinator.requestCapture(
-                                    EvidenceCaptureRequest(
-                                        trigger = EvidenceTrigger.MANUAL_CAPTURE,
-                                        preferredType = EvidenceType.AUDIO_CLIP
-                                    )
-                                )
-                            }
-                        },
-                        onCaptureLocation = {
-                            coroutineScope.launch {
-                                coordinator.requestCapture(
-                                    EvidenceCaptureRequest(
-                                        trigger = EvidenceTrigger.MANUAL_CAPTURE,
-                                        preferredType = EvidenceType.LOCATION_STAMP
                                     )
                                 )
                             }
@@ -328,9 +286,7 @@ fun VaultScreen(
 private fun VaultSecurityHero(
     overallHealth: String,
     evidenceCount: Int,
-    photosCount: Int,
-    audioCount: Int,
-    locationCount: Int
+    photosCount: Int
 ) {
     WcmpCard(
         modifier = Modifier
@@ -433,8 +389,6 @@ private fun VaultSecurityHero(
                     modifier = Modifier.padding(top = 4.dp)
                 ) {
                     SummaryIcon(WcmpIcons.Eye, photosCount.toString(), MaterialTheme.colorScheme.onSurfaceVariant)
-                    SummaryIcon(WcmpIcons.Mic, audioCount.toString(), MaterialTheme.colorScheme.primary)
-                    SummaryIcon(WcmpIcons.LocationOn, locationCount.toString(), MaterialTheme.colorScheme.tertiary)
                 }
             }
         }
@@ -523,7 +477,7 @@ private fun VaultCategoryFilters(
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        val categories = VaultCategory.values()
+        val categories = listOf(VaultCategory.ALL, VaultCategory.PHOTOS)
         items(categories) { category ->
             val isSelected = category == selectedCategory
             Box(
@@ -665,8 +619,6 @@ private fun VaultEvidenceCardV2(
 private fun VaultEmptyState(
     isSearch: Boolean,
     onCapturePhoto: () -> Unit = {},
-    onCaptureAudio: () -> Unit = {},
-    onCaptureLocation: () -> Unit = {},
     onSeedSample: () -> Unit = {}
 ) {
     Box(modifier = Modifier.fillMaxWidth().padding(top = 32.dp, bottom = 40.dp), contentAlignment = Alignment.Center) {
@@ -685,7 +637,7 @@ private fun VaultEmptyState(
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = if (isSearch) "Try adjusting your search or filters." else "No security evidence recorded yet.\nCapture real evidence using the buttons below, or generate a sample set to test the vault:",
+                text = if (isSearch) "Try adjusting your search or filters." else "No photos yet.\nWCMP saves one here when unlocking a protected app fails or is cancelled. You can also take one now:",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -705,26 +657,6 @@ private fun VaultEmptyState(
                         Icon(imageVector = WcmpIcons.Camera, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Photo", style = MaterialTheme.typography.labelSmall)
-                    }
-                    FilledTonalButton(
-                        onClick = onCaptureAudio,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(vertical = 10.dp),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Icon(imageVector = WcmpIcons.Mic, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Audio", style = MaterialTheme.typography.labelSmall)
-                    }
-                    FilledTonalButton(
-                        onClick = onCaptureLocation,
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(vertical = 10.dp),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Icon(imageVector = WcmpIcons.Navigation, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("GPS", style = MaterialTheme.typography.labelSmall)
                     }
                 }
                 if (com.numan.wcmp.BuildConfig.DEBUG) {
@@ -749,8 +681,6 @@ private fun VaultEmptyState(
 @Composable
 private fun VaultQuickCaptureBar(
     onCapturePhoto: () -> Unit,
-    onCaptureAudio: () -> Unit,
-    onCaptureLocation: () -> Unit,
     onSeedSample: () -> Unit
 ) {
     WcmpCard(
@@ -797,26 +727,6 @@ private fun VaultQuickCaptureBar(
                     Icon(imageVector = WcmpIcons.Camera, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Photo", style = MaterialTheme.typography.labelSmall)
-                }
-                FilledTonalButton(
-                    onClick = onCaptureAudio,
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(vertical = 8.dp),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Icon(imageVector = WcmpIcons.Mic, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Audio", style = MaterialTheme.typography.labelSmall)
-                }
-                FilledTonalButton(
-                    onClick = onCaptureLocation,
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(vertical = 8.dp),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Icon(imageVector = WcmpIcons.Navigation, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("GPS", style = MaterialTheme.typography.labelSmall)
                 }
             }
         }

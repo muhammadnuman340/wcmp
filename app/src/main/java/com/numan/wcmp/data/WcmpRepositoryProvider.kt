@@ -1,9 +1,7 @@
 package com.numan.wcmp.data
 
 import android.content.Context
-import com.numan.wcmp.core.evidence.AndroidAudioCaptureStrategy
 import com.numan.wcmp.core.evidence.AndroidCameraCaptureStrategy
-import com.numan.wcmp.core.evidence.AndroidLocationCaptureStrategy
 import com.numan.wcmp.core.monitoring.AccessibilityForegroundMonitor
 import com.numan.wcmp.core.permissions.CapabilityManager
 import com.numan.wcmp.core.permissions.CapabilityRepository
@@ -104,9 +102,7 @@ object WcmpRepositoryProvider {
                     getSecurityRepository(appContext)
                 )
                 val strategies = mapOf(
-                    EvidenceType.FRONT_CAMERA_PHOTO to AndroidCameraCaptureStrategy(appContext),
-                    EvidenceType.AUDIO_CLIP to AndroidAudioCaptureStrategy(appContext),
-                    EvidenceType.LOCATION_STAMP to AndroidLocationCaptureStrategy(appContext)
+                    EvidenceType.FRONT_CAMERA_PHOTO to AndroidCameraCaptureStrategy(appContext)
                 )
                 DefaultEvidenceCaptureCoordinator(policy, strategies, storage).also {
                     evidenceCaptureCoordinator = it

@@ -13,19 +13,6 @@ enum class AndroidCapability(
         description = "Allows WCMP to capture photos of potential intruders.",
         category = CapabilityCategory.RUNTIME_PERMISSION
     ),
-    MICROPHONE(
-        id = "android.permission.RECORD_AUDIO",
-        displayName = "Microphone",
-        description = "Allows WCMP to record audio evidence.",
-        category = CapabilityCategory.RUNTIME_PERMISSION
-    ),
-    LOCATION(
-        id = "android.permission.ACCESS_FINE_LOCATION",
-        displayName = "Location",
-        description = "Saves where the device was when an unlock attempt failed.",
-        category = CapabilityCategory.RUNTIME_PERMISSION,
-        isImplemented = false
-    ),
     NOTIFICATIONS(
         id = "android.permission.POST_NOTIFICATIONS",
         displayName = "Notifications",

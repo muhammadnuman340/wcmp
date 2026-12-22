@@ -17,16 +17,9 @@
   * Real-time foreground detection powered by Android Accessibility Services and Usage Stats.
   * Low latency, seamless unlock flow returning control immediately to the protected app.
 
-* **📷 Silent Intruder Photo Capture**
-  * Captures high-resolution front-camera snapshots whenever unauthorized access or repeated failed unlock attempts occur.
+* **📷 Failed Unlock Photo**
+  * Takes a front camera photo when unlocking a protected app fails or is cancelled.
   * Stored with SHA-256 verification hashes and incident telemetry.
-
-* **🎙️ Ambient Audio Recording**
-  * Records short ambient audio clips during perimeter or security breach events.
-  * Encrypted at rest before being written to private storage.
-
-* **📍 Incident Geolocation Telemetry**
-  * Logs high-precision GPS coordinates when security incidents trigger outside trusted locations.
 
 * **🔐 Encrypted Evidence Vault**
   * Hardware-backed **AES-256-GCM** authenticated encryption powered by **Android Keystore**.
@@ -35,7 +28,7 @@
 
 * **📊 Security Dashboard & Monitoring**
   * Live status of armed protection, recent security activity, and total encrypted evidence counters.
-  * Filter evidence by Photos, Audio, and Location events with timestamped telemetry.
+  * Browse failed unlock photos with their time and app.
 
 ---
 
