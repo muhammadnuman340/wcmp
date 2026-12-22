@@ -22,7 +22,7 @@ Photos are encrypted with a key held by Android Keystore. The activity log is ke
 
 ## Deleting data
 
-You can delete evidence in the Evidence screen. Uninstalling WCMP deletes everything.
+You can delete single entries in Activity, or all of them in Settings. Uninstalling WCMP deletes everything.
 
 ## Permissions
 

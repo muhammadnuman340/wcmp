@@ -1,6 +1,5 @@
 package com.numan.wcmp.core.security
 
-import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
@@ -10,92 +9,75 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 
+/**
+ * Asks for the phone's fingerprint, face or screen lock.
+ *
+ * @param maxMisreads how many times a fingerprint or face may not match before the attempt fails.
+ * More than one, because the owner's own finger is often misread the first time.
+ */
 class AndroidWcmpAuthenticator(
     private val activity: FragmentActivity,
-    private val maxFailedAttemptsBeforeCapture: Int = 1,
-    private val onFailedAttempt: ((attemptNumber: Int) -> Unit)? = null
+    private val title: String,
+    private val subtitle: String,
+    private val maxMisreads: Int = 2
 ) : WcmpAuthenticator {
+
     override suspend fun authenticate(): AuthenticationResult =
         suspendCancellableCoroutine { continuation ->
-            val biometricManager = BiometricManager.from(activity)
-            val authenticators =
-                BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                    BiometricManager.Authenticators.DEVICE_CREDENTIAL
-
-            val canAuthenticate = biometricManager.canAuthenticate(authenticators)
-            if (canAuthenticate != BiometricManager.BIOMETRIC_SUCCESS) {
+            if (!DeviceAuth.isAvailable(activity)) {
                 continuation.resume(AuthenticationResult.UNAVAILABLE)
                 return@suspendCancellableCoroutine
             }
 
-            val failedAttempts = AtomicInteger(0)
-            val executor = ContextCompat.getMainExecutor(activity)
-            lateinit var biometricPrompt: BiometricPrompt
+            val misreads = AtomicInteger(0)
+            fun finish(result: AuthenticationResult) {
+                if (continuation.isActive) continuation.resume(result)
+            }
 
-            biometricPrompt = BiometricPrompt(
+            lateinit var prompt: BiometricPrompt
+            prompt = BiometricPrompt(
                 activity,
-                executor,
+                ContextCompat.getMainExecutor(activity),
                 object : BiometricPrompt.AuthenticationCallback() {
-                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                        super.onAuthenticationError(errorCode, errString)
-                        val result = when (errorCode) {
-                            BiometricPrompt.ERROR_LOCKOUT,
-                            BiometricPrompt.ERROR_LOCKOUT_PERMANENT -> {
-                                AuthenticationResult.FAILED
-                            }
-                            BiometricPrompt.ERROR_USER_CANCELED,
-                            BiometricPrompt.ERROR_NEGATIVE_BUTTON,
-                            BiometricPrompt.ERROR_CANCELED -> {
-                                if (failedAttempts.get() > 0) {
-                                    AuthenticationResult.FAILED
-                                } else {
-                                    AuthenticationResult.CANCELLED
-                                }
-                            }
-                            else -> {
-                                if (failedAttempts.get() > 0) {
-                                    AuthenticationResult.FAILED
-                                } else {
-                                    AuthenticationResult.ERROR
-                                }
-                            }
-                        }
-                        if (continuation.isActive) {
-                            continuation.resume(result)
-                        }
-                    }
-
                     override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                        super.onAuthenticationSucceeded(result)
-                        if (continuation.isActive) {
-                            continuation.resume(AuthenticationResult.SUCCESS)
-                        }
+                        finish(AuthenticationResult.SUCCESS)
                     }
 
                     override fun onAuthenticationFailed() {
-                        super.onAuthenticationFailed()
-                        val count = failedAttempts.incrementAndGet()
-                        onFailedAttempt?.invoke(count)
-                        if (count >= maxFailedAttemptsBeforeCapture) {
-                            biometricPrompt.cancelAuthentication()
-                            if (continuation.isActive) {
-                                continuation.resume(AuthenticationResult.FAILED)
-                            }
+                        if (misreads.incrementAndGet() >= maxMisreads) {
+                            finish(AuthenticationResult.FAILED)
+                            prompt.cancelAuthentication()
                         }
+                    }
+
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                        finish(
+                            when (errorCode) {
+                                BiometricPrompt.ERROR_LOCKOUT,
+                                BiometricPrompt.ERROR_LOCKOUT_PERMANENT -> AuthenticationResult.FAILED
+
+                                BiometricPrompt.ERROR_USER_CANCELED,
+                                BiometricPrompt.ERROR_NEGATIVE_BUTTON,
+                                BiometricPrompt.ERROR_CANCELED ->
+                                    if (misreads.get() > 0) AuthenticationResult.FAILED
+                                    else AuthenticationResult.CANCELLED
+
+                                else ->
+                                    if (misreads.get() > 0) AuthenticationResult.FAILED
+                                    else AuthenticationResult.ERROR
+                            }
+                        )
                     }
                 }
             )
 
-            val promptInfo = BiometricPrompt.PromptInfo.Builder()
-                .setTitle("WCMP Protection")
-                .setSubtitle("Authenticate to continue to this protected app.")
-                .setAllowedAuthenticators(authenticators)
-                .build()
-
-            biometricPrompt.authenticate(promptInfo)
-
-            continuation.invokeOnCancellation {
-                biometricPrompt.cancelAuthentication()
-            }
+            prompt.authenticate(
+                BiometricPrompt.PromptInfo.Builder()
+                    .setTitle(title)
+                    .setSubtitle(subtitle)
+                    .setAllowedAuthenticators(DeviceAuth.allowedAuthenticators)
+                    .build()
+            )
+            continuation.invokeOnCancellation { prompt.cancelAuthentication() }
         }
 }

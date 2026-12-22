@@ -1,11 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">WCMP</string>
+
+    <!-- Tabs -->
+    <string name="tab_home">Home</string>
+    <string name="tab_apps">Apps</string>
+    <string name="tab_activity">Activity</string>
+    <string name="tab_settings">Settings</string>
+
+    <!-- Shared -->
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+    <string name="delete">Delete</string>
+    <string name="done">Done</string>
+    <string name="not_done">Not done yet</string>
+    <string name="try_again">Try again</string>
+    <string name="unlock">Unlock</string>
+    <string name="go_back">Go back</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="day_and_time">%1$s, %2$s</string>
+
+    <!-- Lock screen -->
+    <string name="lock_title">%1$s is locked</string>
+    <string name="lock_waiting">Use your fingerprint, face or PIN to open it.</string>
+    <string name="lock_no_match">That didn\'t match. Try again.</string>
+    <string name="lock_problem">Your phone couldn\'t run the check. Try again in a moment.</string>
+    <string name="lock_no_screen_lock">This phone has no PIN or fingerprint yet. Set one in Android settings, then come back.</string>
+    <string name="unlock_app">Unlock %1$s</string>
+    <string name="unlock_subtitle">Confirm that it\'s you</string>
+
+    <!-- Home -->
+    <string name="home_on_title">Your apps are locked</string>
+    <plurals name="home_on_body">
+        <item quantity="one">%d app asks for your fingerprint, face or PIN.</item>
+        <item quantity="other">%d apps ask for your fingerprint, face or PIN.</item>
+    </plurals>
+    <string name="home_off_title">Your apps are not locked</string>
+    <string name="home_turned_off">You turned App Lock off. Every app opens without a check.</string>
+    <string name="home_no_screen_lock">This phone has no PIN or fingerprint, so there is nothing to lock your apps with.</string>
+    <string name="home_needs_access">WCMP can\'t see when an app opens until you allow it in Android settings.</string>
+    <string name="home_no_apps">Almost there. Choose which apps should ask before they open.</string>
+    <string name="home_latest">Latest try</string>
+    <string name="turn_on">Turn on App Lock</string>
+    <string name="turn_off">Turn off</string>
+    <string name="keep_on">Keep it on</string>
+    <string name="turn_off_title">Turn off App Lock?</string>
+    <string name="turn_off_body">Every app will open without a check until you turn it on again.</string>
+    <string name="set_screen_lock">Set a screen lock</string>
+    <string name="allow_access">Allow access</string>
+    <string name="choose_apps">Choose apps</string>
+    <string name="setup_title">Set up</string>
+    <string name="setup_screen_lock">Set a screen lock on this phone</string>
+    <string name="setup_access">Let WCMP see which app is open</string>
+    <string name="setup_apps">Choose apps to lock</string>
+    <string name="setup_camera">Allow the camera</string>
+    <string name="setup_camera_body">Optional. Takes a photo when someone fails to unlock an app.</string>
+
+    <!-- Apps -->
+    <string name="apps_search">Search apps</string>
+    <string name="clear_search">Clear search</string>
+    <string name="apps_all">All</string>
+    <string name="apps_locked">Locked (%1$d)</string>
+    <string name="apps_suggested">Suggested</string>
+    <string name="apps_error_title">Your apps couldn\'t be loaded</string>
+    <string name="apps_error_body">Android didn\'t return the list of installed apps.</string>
+    <string name="apps_no_match_title">No app called “%1$s”</string>
+    <string name="apps_no_match_body">Check the spelling, or search for part of the name.</string>
+    <string name="apps_none_locked_title">No apps here yet</string>
+    <string name="apps_none_locked_body">Switch an app on in the All list and it will ask before it opens.</string>
+    <string name="apps_phone_warning">Locking this also covers incoming calls</string>
+    <string name="lock_settings_title">Lock Android settings too</string>
+    <string name="lock_settings_body">Otherwise someone could switch WCMP off there.</string>
+    <string name="lock_settings_action">Lock settings</string>
+
+    <!-- Activity -->
+    <string name="activity_not_unlocked">Not unlocked</string>
+    <string name="activity_everything">Everything</string>
+    <string name="activity_empty_title">Nobody has tried yet</string>
+    <string name="activity_empty_body">When someone can\'t unlock one of your apps, you\'ll see it here, with their photo if the camera is allowed.</string>
+    <string name="a_locked_app">a locked app</string>
+    <string name="attempt_failed">Failed to unlock %1$s</string>
+    <string name="attempt_left">Left %1$s without unlocking it</string>
+    <string name="attempt_unlocked">Unlocked %1$s</string>
+    <string name="attempt_not_checked">Couldn\'t check who opened %1$s</string>
+    <string name="attempt_test_photo">Test photo</string>
+    <string name="attempt_no_photo">No photo was taken. To get one next time, check that photos are switched on in Settings.</string>
+    <string name="photo_description">Front camera photo from this try</string>
+    <string name="photo_unreadable">This photo can\'t be opened. Its file is missing or was changed.</string>
+    <string name="delete_one_title">Delete this entry?</string>
+    <string name="delete_one_with_photo">The entry and its photo will be gone for good.</string>
+    <string name="delete_one_body">The entry will be gone for good.</string>
+
+    <!-- Settings -->
+    <string name="settings_photos">Photos</string>
+    <string name="settings_take_photos">Photo after a failed unlock</string>
+    <string name="settings_take_photos_body">Also when someone leaves without unlocking</string>
+    <string name="settings_test_photo">Take a test photo</string>
+    <string name="settings_test_photo_body">Checks that the front camera works</string>
+    <string name="settings_test_photo_taking">Taking the photo</string>
+    <string name="settings_test_photo_saved">Saved. You\'ll find it in Activity.</string>
+    <string name="settings_test_photo_failed">That didn\'t work. Close other camera apps and try again.</string>
+    <string name="settings_camera_off">Allow the camera</string>
+    <string name="settings_camera_off_body">WCMP can\'t take photos without it</string>
+    <string name="settings_look">Appearance</string>
+    <string name="theme_system">Same as phone</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="settings_your_data">Your data</string>
+    <string name="settings_delete_all">Delete all activity</string>
+    <string name="settings_delete_all_body">Every entry and photo on this phone</string>
+    <string name="delete_all_title">Delete all activity?</string>
+    <string name="delete_all_body">Every entry and photo will be gone for good. Your locked apps stay locked.</string>
+    <string name="delete_all_confirm">Delete all</string>
+    <string name="settings_accessibility">Accessibility access</string>
+    <string name="settings_accessibility_body">What WCMP uses it for, and where to turn it off</string>
+    <string name="settings_about">About</string>
+    <string name="settings_version">Version</string>
+    <string name="settings_licences">Font and icon licences</string>
+
+    <!-- Google Play disclosures. Keep in step with docs/play-store. -->
     <string name="accessibility_service_description">WCMP uses this service to securely detect when a protected application is launched, enabling App Lock capabilities. It does not collect text or passwords.</string>
     <string name="accessibility_disclosure_title">Allow Accessibility access?</string>
     <string name="accessibility_disclosure_body">WCMP uses the AccessibilityService API to see which app is open on your screen. It needs this to show the lock screen when someone opens an app you chose to protect.\n\nWhat it accesses: the name of the app currently on screen. When you open a protected app, WCMP saves the app name and time in your activity log on this phone.\n\nWhat it does not do: it does not read text, messages or passwords, and it does not tap or type for you. WCMP does not send this data anywhere.\n\nIf you agree, Android settings will open. Find WCMP in the list and turn it on. You can turn it off there at any time, but App Lock will stop working.</string>
     <string name="accessibility_disclosure_agree">Agree</string>
     <string name="accessibility_disclosure_decline">No thanks</string>
-    <string name="close">Close</string>
     <string name="privacy_policy_title">Privacy policy</string>
     <string name="privacy_policy_body">WCMP is made by NumanX Studio. It keeps your data on your phone. It has no account, ads or analytics, and we never receive your data.\n\nApp activity: with Accessibility access, WCMP sees which app is on screen so it can lock the apps you choose. It logs when protected apps are opened and whether unlocking worked. It does not read text or passwords.\n\nInstalled apps: WCMP lists the apps you can launch so that you can choose which to protect.\n\nCamera: if you allow it, WCMP takes a front camera photo when unlocking a protected app fails or is cancelled, or when you ask it to.\n\nStorage: photos are encrypted with a key held by Android Keystore. The activity log is kept in the app\'s private storage. Nothing is included in Android backups.\n\nDeleting data: you can delete evidence in the Evidence screen. Uninstalling WCMP deletes everything.\n\nPermissions: every permission is optional and can be removed in Android settings.\n\nUse WCMP only on a phone that you own. Laws on taking photos of other people differ by country.\n\nContact: numanxstudio@gmail.com</string>
 </resources>

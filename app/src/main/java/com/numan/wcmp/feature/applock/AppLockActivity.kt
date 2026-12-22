@@ -2,138 +2,142 @@ package com.numan.wcmp.feature.applock
 
 import android.content.Intent
 import android.os.Bundle
-import android.view.WindowManager
+import android.os.PowerManager
 import androidx.activity.addCallback
 import androidx.activity.compose.setContent
-import androidx.activity.viewModels
-import androidx.biometric.BiometricManager
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withResumed
+import com.numan.wcmp.R
+import com.numan.wcmp.core.access.PhoneAccess
 import com.numan.wcmp.core.security.AndroidWcmpAuthenticator
+import com.numan.wcmp.core.security.DeviceAuth
+import com.numan.wcmp.core.security.secureWindow
 import com.numan.wcmp.data.WcmpRepositoryProvider
 import com.numan.wcmp.domain.protection.AuthenticationResult
-import com.numan.wcmp.ui.theme.WCMPTheme
+import com.numan.wcmp.ui.WcmpThemeFromSettings
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
+/** Covers a locked app until the owner unlocks it. */
 class AppLockActivity : FragmentActivity() {
 
-    private val viewModel: AppLockViewModel by viewModels {
-        object : ViewModelProvider.Factory {
-            @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                val appLockController =
-                    WcmpRepositoryProvider.getAppLockController(applicationContext)
-                return AppLockViewModel(appLockController) as T
-            }
-        }
-    }
-
+    private var lockedPackage by mutableStateOf("")
+    private var lockedName by mutableStateOf("")
+    private var prompt by mutableStateOf(LockPrompt.WAITING)
     private var authJob: Job? = null
-    private var isAuthenticated = false
-    private var uiStatusState by mutableStateOf("READY")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.setFlags(
-            WindowManager.LayoutParams.FLAG_SECURE,
-            WindowManager.LayoutParams.FLAG_SECURE
-        )
+        secureWindow()
+        enableEdgeToEdge()
 
         // Android 16 no longer calls onBackPressed for back gestures. Without this callback,
-        // going back would close the lock screen and reveal the protected app.
-        onBackPressedDispatcher.addCallback(this) { goHome() }
+        // going back would close the lock screen and reveal the locked app.
+        onBackPressedDispatcher.addCallback(this) { leave() }
 
-        val packageName = intent.getStringExtra("EXTRA_PACKAGE_NAME") ?: return finish()
-        val applicationName = intent.getStringExtra("EXTRA_APPLICATION_NAME")
-
-        val authenticator = AndroidWcmpAuthenticator(this)
-        val biometricManager = BiometricManager.from(this)
-        val authenticators =
-            BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                BiometricManager.Authenticators.DEVICE_CREDENTIAL
-        val isBiometricAvailable =
-            biometricManager.canAuthenticate(authenticators) ==
-                BiometricManager.BIOMETRIC_SUCCESS
-
-        uiStatusState = if (isBiometricAvailable) "READY" else "NO_BIOMETRICS"
-
-        val startAuthentication = {
-            if (isBiometricAvailable && authJob?.isActive != true) {
-                uiStatusState = "READY"
-                authJob = lifecycleScope.launch {
-                    val result = authenticator.authenticate()
-                    viewModel.onAuthenticationResult(packageName, result)
-                    when (result) {
-                        AuthenticationResult.SUCCESS -> {
-                            isAuthenticated = true
-                            finish()
-                        }
-                        AuthenticationResult.FAILED,
-                        AuthenticationResult.ERROR -> {
-                            uiStatusState = "FAILED"
-                        }
-                        AuthenticationResult.CANCELLED -> {
-                            goHome()
-                        }
-                        AuthenticationResult.UNAVAILABLE -> {
-                            uiStatusState = "NO_BIOMETRICS"
-                        }
-                    }
-                }
-            }
-        }
-
-        startAuthentication()
+        if (!readTarget(intent)) return finish()
 
         setContent {
-            WCMPTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    AppLockScreen(
-                        packageName = packageName,
-                        applicationName = applicationName,
-                        isBiometricAvailable = isBiometricAvailable,
-                        uiStatus = uiStatusState,
-                        onAuthenticateClick = {
-                            startAuthentication()
-                        },
-                        onCancelClick = {
-                            authJob?.cancel()
-                            viewModel.onAuthenticationResult(
-                                packageName,
-                                AuthenticationResult.CANCELLED
-                            )
-                            goHome()
-                        }
-                    )
-                }
+            WcmpThemeFromSettings {
+                AppLockScreen(
+                    appName = lockedName,
+                    prompt = prompt,
+                    onUnlock = ::askToUnlock,
+                    onLeave = ::leave,
+                    onOpenSettings = { PhoneAccess.openScreenLockSettings(this) }
+                )
             }
         }
     }
 
+    /** A second locked app was opened while this screen was still up. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        val previous = lockedPackage
+        if (!readTarget(intent)) return
+        if (lockedPackage != previous) {
+            authJob?.cancel()
+            prompt = LockPrompt.WAITING
+        }
     }
 
-    private fun goHome() {
-        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-            addCategory(Intent.CATEGORY_HOME)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+    override fun onResume() {
+        super.onResume()
+        // The user may have just set a screen lock in Android settings
+        if (prompt == LockPrompt.NO_SCREEN_LOCK && DeviceAuth.isAvailable(this)) {
+            prompt = LockPrompt.WAITING
         }
-        startActivity(homeIntent)
+        if (prompt == LockPrompt.WAITING) askToUnlock()
+    }
+
+    private fun readTarget(intent: Intent): Boolean {
+        val packageName = intent.getStringExtra(EXTRA_PACKAGE_NAME) ?: return false
+        lockedPackage = packageName
+        lockedName = intent.getStringExtra(EXTRA_APPLICATION_NAME) ?: packageName
+        return true
+    }
+
+    private fun askToUnlock() {
+        if (authJob?.isActive == true) return
+        val target = lockedPackage
+        prompt = LockPrompt.WAITING
+        authJob = lifecycleScope.launch {
+            // The phone ignores the request, without telling us, unless this screen is in front
+            withResumed {}
+            val result = AndroidWcmpAuthenticator(
+                activity = this@AppLockActivity,
+                title = getString(R.string.unlock_app, lockedName),
+                subtitle = getString(R.string.unlock_subtitle)
+            ).authenticate()
+
+            // The phone going to sleep also ends the check, but nobody walked away
+            if (result == AuthenticationResult.CANCELLED && !isScreenOn()) return@launch
+
+            report(target, result)
+            when (result) {
+                AuthenticationResult.SUCCESS -> finish()
+                AuthenticationResult.CANCELLED -> goHome()
+                AuthenticationResult.FAILED -> prompt = LockPrompt.NO_MATCH
+                AuthenticationResult.ERROR -> prompt = LockPrompt.PROBLEM
+                AuthenticationResult.UNAVAILABLE -> prompt = LockPrompt.NO_SCREEN_LOCK
+            }
+        }
+    }
+
+    private fun leave() {
+        val wasAsking = authJob?.isActive == true
+        authJob?.cancel()
+        // After a failed try there is already an entry for this visit
+        if (wasAsking || prompt == LockPrompt.WAITING) {
+            report(lockedPackage, AuthenticationResult.CANCELLED)
+        }
+        goHome()
+    }
+
+    private fun report(packageName: String, result: AuthenticationResult) {
+        WcmpRepositoryProvider.getAppLockController(applicationContext)
+            .onAuthenticationCompleted(packageName, result)
+    }
+
+    private fun isScreenOn() = getSystemService(PowerManager::class.java).isInteractive
+
+    private fun goHome() {
+        startActivity(
+            Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_HOME)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
         finish()
+    }
+
+    companion object {
+        const val EXTRA_PACKAGE_NAME = "EXTRA_PACKAGE_NAME"
+        const val EXTRA_APPLICATION_NAME = "EXTRA_APPLICATION_NAME"
     }
 }

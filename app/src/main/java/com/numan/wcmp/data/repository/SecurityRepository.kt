@@ -18,6 +18,7 @@ interface SecurityRepository {
     fun getSecurityEvent(id: String): Flow<SecurityEventEntity?>
     suspend fun insertSecurityEvent(event: SecurityEventEntity)
     suspend fun deleteSecurityEvent(id: String)
+    suspend fun deleteAllSecurityEvents()
 
     fun observeVaultEvidence(): Flow<List<VaultEvidence>>
     fun getVaultEvidence(id: String): Flow<VaultEvidence?>
@@ -40,6 +41,9 @@ interface SecurityRepository {
 
     val notificationAlertsEnabled: Flow<Boolean>
     suspend fun setNotificationAlerts(enabled: Boolean)
+
+    val theme: Flow<String>
+    suspend fun setTheme(theme: String)
 
     val animationsEnabled: Flow<Boolean>
     suspend fun setAnimations(enabled: Boolean)
@@ -68,6 +72,10 @@ class DefaultSecurityRepository(
     
     override suspend fun deleteSecurityEvent(id: String) {
         securityEventDao.deleteEvent(id)
+    }
+
+    override suspend fun deleteAllSecurityEvents() {
+        securityEventDao.deleteAllEvents()
     }
 
     // --- Vault Evidence ---
@@ -122,6 +130,9 @@ class DefaultSecurityRepository(
 
     override val notificationAlertsEnabled: Flow<Boolean> = preferences.notificationAlertsEnabled
     override suspend fun setNotificationAlerts(enabled: Boolean) = preferences.setNotificationAlerts(enabled)
+
+    override val theme: Flow<String> = preferences.theme
+    override suspend fun setTheme(theme: String) = preferences.setTheme(theme)
 
     override val animationsEnabled: Flow<Boolean> = preferences.animationsEnabled
     override suspend fun setAnimations(enabled: Boolean) = preferences.setAnimations(enabled)

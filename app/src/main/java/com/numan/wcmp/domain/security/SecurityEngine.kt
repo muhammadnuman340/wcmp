@@ -9,6 +9,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -31,9 +33,10 @@ class SecurityEngine(
     private var monitorJob: Job? = null
     private var statusJob: Job? = null
     private var protectedAppsCacheJob: Job? = null
+    private var screenOffJob: Job? = null
 
-    @Volatile
-    private var cachedProtectedApps: Map<String, ProtectedApp> = emptyMap()
+    /** Null until the list has loaded, so an app opened right after a restart waits to be checked. */
+    private val cachedProtectedApps = MutableStateFlow<Map<String, ProtectedApp>?>(null)
 
     @Volatile
     private var currentProtectedSessionPackage: String? = null
@@ -61,7 +64,7 @@ class SecurityEngine(
 
             protectedAppsCacheJob = coroutineScope.launch {
                 protectedAppsRepository.observeProtectedAppsOnly().collect { list ->
-                    cachedProtectedApps = list.associateBy { it.packageName }
+                    cachedProtectedApps.value = list.associateBy { it.packageName }
                 }
             }
 
@@ -86,6 +89,13 @@ class SecurityEngine(
                 }
             }
 
+            screenOffJob?.cancel()
+            screenOffJob = coroutineScope.launch {
+                foregroundMonitor.screenOff.collect {
+                    transitionMutex.withLock { endActiveProtectedSession() }
+                }
+            }
+
             monitorJob = coroutineScope.launch {
                 foregroundMonitor.foregroundApp.collect { app ->
                     transitionMutex.withLock {
@@ -104,6 +114,9 @@ class SecurityEngine(
             monitorJob?.cancel()
             statusJob?.cancel()
             protectedAppsCacheJob?.cancel()
+            screenOffJob?.cancel()
+            screenOffJob = null
+            cachedProtectedApps.value = null
             monitorJob = null
             statusJob = null
             protectedAppsCacheJob = null
@@ -129,13 +142,16 @@ class SecurityEngine(
             return
         }
 
-        val matchedApp = cachedProtectedApps[app.packageName]
+        val matchedApp = cachedProtectedApps.filterNotNull().first()[app.packageName]
         if (matchedApp == null) {
             endActiveProtectedSession()
             return
         }
 
         if (currentProtectedSessionPackage == app.packageName) {
+            // Someone can switch back to the app without unlocking it, so check again.
+            // This does nothing when the app is already unlocked.
+            appLockController?.onProtectedAppAccessed(app.copy(applicationName = matchedApp.name))
             return
         }
 

@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 class AppLockController(
     private val policy: AppLockPolicy,
@@ -35,7 +36,10 @@ class AppLockController(
     @Volatile
     private var currentSession: AppLockSession? = null
 
+    private val appLabels = ConcurrentHashMap<String, String>()
+
     fun onProtectedAppAccessed(app: ForegroundApp) {
+        app.applicationName?.let { appLabels[app.packageName] = it }
         coroutineScope.launch {
             sessionMutex.withLock {
                 val isAppLockEnabled = securityRepository.autoProtectionEnabled.first()
@@ -73,14 +77,15 @@ class AppLockController(
     }
 
     fun onAuthenticationCompleted(packageName: String, result: AuthenticationResult) {
+        if (result == AuthenticationResult.SUCCESS) {
+            // Set before the lock screen closes. Otherwise the app coming back would be locked again.
+            currentSession = AppLockSession(packageName = packageName)
+            _state.value = AppLockState.UNLOCKED
+        }
         coroutineScope.launch {
             val sessionId = sessionManager?.currentSession?.value?.sessionId
             when (result) {
                 AuthenticationResult.SUCCESS -> {
-                    sessionMutex.withLock {
-                        currentSession = AppLockSession(packageName = packageName)
-                        _state.value = AppLockState.UNLOCKED
-                    }
                     val event = SecurityEventEntity(
                         id = UUID.randomUUID().toString(),
                         sessionId = sessionId,
@@ -90,6 +95,7 @@ class AppLockController(
                         description = "Authentication successful for $packageName",
                         trigger = "Biometric / Device Credential",
                         packageName = packageName,
+                        applicationLabel = appLabels[packageName],
                         timestamp = System.currentTimeMillis(),
                         evidenceCount = 0,
                         duration = 0L,
@@ -128,6 +134,7 @@ class AppLockController(
                         description = "Failed to unlock $packageName",
                         trigger = "Biometric / Device Credential",
                         packageName = packageName,
+                        applicationLabel = appLabels[packageName],
                         timestamp = System.currentTimeMillis(),
                         evidenceCount = capturedCount,
                         duration = 0L,
@@ -162,6 +169,7 @@ class AppLockController(
                         description = "User cancelled unlock for $packageName",
                         trigger = "Biometric / Device Credential",
                         packageName = packageName,
+                        applicationLabel = appLabels[packageName],
                         timestamp = System.currentTimeMillis(),
                         evidenceCount = capturedCount,
                         duration = 0L,
@@ -182,6 +190,7 @@ class AppLockController(
                         description = "Authentication error ($result) for $packageName",
                         trigger = "Biometric / Device Credential",
                         packageName = packageName,
+                        applicationLabel = appLabels[packageName],
                         timestamp = System.currentTimeMillis(),
                         evidenceCount = 0,
                         duration = 0L,

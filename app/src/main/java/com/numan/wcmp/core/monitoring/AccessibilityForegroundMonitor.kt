@@ -3,6 +3,8 @@ package com.numan.wcmp.core.monitoring
 import com.numan.wcmp.domain.security.ForegroundApp
 import com.numan.wcmp.domain.security.ForegroundMonitor
 import com.numan.wcmp.domain.security.ForegroundMonitorStatus
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,6 +17,9 @@ object AccessibilityForegroundMonitor : ForegroundMonitor {
 
     private val _foregroundApp = MutableStateFlow<ForegroundApp?>(null)
     override val foregroundApp: StateFlow<ForegroundApp?> = _foregroundApp.asStateFlow()
+
+    private val _screenOff = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    override val screenOff: Flow<Unit> = _screenOff
 
     private var isRequestedToRun = false
     private var isServiceBound = false
@@ -57,6 +62,21 @@ object AccessibilityForegroundMonitor : ForegroundMonitor {
                 packageName = pkg,
                 observedAt = System.currentTimeMillis()
             )
+        }
+    }
+
+    fun onScreenOff() {
+        _screenOff.tryEmit(Unit)
+    }
+
+    /**
+     * The app under the keyguard comes back without a new window event, so report it again
+     * to have it checked and locked.
+     */
+    fun onPhoneUnlocked() {
+        synchronized(lock) {
+            val last = _foregroundApp.value ?: return
+            _foregroundApp.value = last.copy(observedAt = System.currentTimeMillis())
         }
     }
 

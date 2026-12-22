@@ -1,119 +1,270 @@
 package com.numan.wcmp.feature.home
-import androidx.compose.material3.MaterialTheme
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import com.numan.wcmp.ui.components.WcmpTopBar
-import com.numan.wcmp.data.WcmpRepositoryProvider
+import com.numan.wcmp.R
+import com.numan.wcmp.feature.activity.Attempt
+import com.numan.wcmp.feature.activity.AttemptRow
+import com.numan.wcmp.ui.components.ConfirmDialog
+import com.numan.wcmp.ui.components.FilledButton
+import com.numan.wcmp.ui.components.InfoRow
+import com.numan.wcmp.ui.components.LineButton
+import com.numan.wcmp.ui.components.RowDivider
+import com.numan.wcmp.ui.components.ScreenEdge
+import com.numan.wcmp.ui.components.SectionTitle
+import com.numan.wcmp.ui.theme.wcmpColors
 
 @Composable
 fun HomeScreen(
-    modifier: Modifier = Modifier,
-    onNavigateToEvents: () -> Unit = {},
-    onNavigateToProtection: () -> Unit = {},
-    onNavigateToVault: () -> Unit = {},
-    onNavigateToProtectedApps: () -> Unit = {}
+    state: HomeUiState?,
+    onTurnOn: () -> Unit,
+    onTurnOff: () -> Unit,
+    onAllowAccess: () -> Unit,
+    onSetScreenLock: () -> Unit,
+    onAllowCamera: () -> Unit,
+    onChooseApps: () -> Unit,
+    onOpenAttempt: (Attempt) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val repository = WcmpRepositoryProvider.getSecurityRepository(context)
-    val securityEngine = WcmpRepositoryProvider.getSecurityEngine(context)
-    val engineState by securityEngine.state.collectAsState()
-    val allEvidence by repository.observeVaultEvidence().collectAsState(initial = emptyList())
-    val allEvents by repository.observeSecurityEvents().collectAsState(initial = emptyList())
-
-    val isProtected = engineState == com.numan.wcmp.domain.security.SecurityEngineState.RUNNING
-    val eventsCount = allEvents.size
-    val evidenceCount = allEvidence.size
-    
-    val activeTime = if (isProtected && securityEngine.engineArmedAtTimestamp != null) {
-        val durationMs = System.currentTimeMillis() - securityEngine.engineArmedAtTimestamp!!
-        val minutes = (durationMs / (1000 * 60)) % 60
-        val hours = (durationMs / (1000 * 60 * 60))
-        String.format("%02dh %02dm", hours, minutes)
-    } else {
-        "PROTECTION INACTIVE"
-    }
+    var askToTurnOff by rememberSaveable { mutableStateOf(false) }
 
     Column(
-        modifier = modifier.fillMaxSize()
+        modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = 32.dp)
     ) {
-        WcmpTopBar(
-            onMenuClick = { /* Menu */ }
+        Row(
+            Modifier.padding(horizontal = ScreenEdge, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_wcmp),
+                contentDescription = null,
+                tint = Color.Unspecified,
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(MaterialTheme.shapes.small)
+                    .background(MaterialTheme.wcmpColors.sign)
+                    .padding(4.dp)
+            )
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
+        }
+
+        if (state == null) {
+            Box(Modifier.height(260.dp))
+            return@Column
+        }
+
+        StatusBoard(
+            state = state,
+            onAction = when (state.status) {
+                LockStatus.ON -> ({ askToTurnOff = true })
+                LockStatus.TURNED_OFF -> onTurnOn
+                LockStatus.NO_SCREEN_LOCK -> onSetScreenLock
+                LockStatus.NEEDS_ACCESS -> onAllowAccess
+                LockStatus.NO_APPS -> onChooseApps
+            }
         )
 
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(
-                start = 24.dp,
-                end = 24.dp,
-                top = 8.dp,
-                bottom = 32.dp
+        if (state.latest != null) {
+            SectionTitle(stringResource(R.string.home_latest))
+            AttemptRow(state.latest, onClick = { onOpenAttempt(state.latest) }, showDay = true)
+        }
+
+        Setup(state, onSetScreenLock, onAllowAccess, onChooseApps, onAllowCamera)
+    }
+
+    if (askToTurnOff) {
+        ConfirmDialog(
+            title = stringResource(R.string.turn_off_title),
+            body = stringResource(R.string.turn_off_body),
+            confirm = stringResource(R.string.turn_off),
+            dismiss = stringResource(R.string.keep_on),
+            onConfirm = {
+                askToTurnOff = false
+                onTurnOff()
+            },
+            onDismiss = { askToTurnOff = false }
+        )
+    }
+}
+
+/** The signboard. It is only ever yellow while apps are really being locked. */
+@Composable
+private fun StatusBoard(state: HomeUiState, onAction: () -> Unit) {
+    val isOn = state.status == LockStatus.ON
+    val ground by animateColorAsState(
+        if (isOn) MaterialTheme.wcmpColors.sign else MaterialTheme.colorScheme.surface,
+        tween(350),
+        label = "board"
+    )
+    val ink = if (isOn) MaterialTheme.wcmpColors.onSign else MaterialTheme.colorScheme.onSurface
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = ScreenEdge)
+            .clip(MaterialTheme.shapes.extraLarge)
+            .background(ground)
+            .then(
+                if (isOn) Modifier
+                else Modifier.border(
+                    BorderStroke(2.dp, MaterialTheme.colorScheme.onSurface),
+                    MaterialTheme.shapes.extraLarge
+                )
             )
+            .padding(24.dp)
+    ) {
+        Icon(
+            painterResource(if (isOn) R.drawable.ic_lock else R.drawable.ic_lock_open),
+            contentDescription = null,
+            tint = ink,
+            modifier = Modifier.size(36.dp)
+        )
+        Column(
+            Modifier
+                .padding(top = 28.dp, bottom = 24.dp)
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            item {
-                SecurityCenter(
-                    isProtected = isProtected,
-                    activeTime = activeTime,
-                    eventsCount = eventsCount,
-                    evidenceCount = evidenceCount
-                )
-            }
+            Text(
+                stringResource(if (isOn) R.string.home_on_title else R.string.home_off_title),
+                style = MaterialTheme.typography.displayMedium,
+                color = ink,
+                modifier = Modifier.semantics { heading() }
+            )
+            Text(
+                when (state.status) {
+                    LockStatus.ON -> pluralStringResource(
+                        R.plurals.home_on_body, state.lockedCount, state.lockedCount
+                    )
+                    LockStatus.TURNED_OFF -> stringResource(R.string.home_turned_off)
+                    LockStatus.NO_SCREEN_LOCK -> stringResource(R.string.home_no_screen_lock)
+                    LockStatus.NEEDS_ACCESS -> stringResource(R.string.home_needs_access)
+                    LockStatus.NO_APPS -> stringResource(R.string.home_no_apps)
+                },
+                style = MaterialTheme.typography.bodyLarge,
+                color = ink
+            )
+        }
+        if (isOn) {
+            LineButton(stringResource(R.string.turn_off), onAction, color = ink)
+        } else {
+            FilledButton(
+                stringResource(
+                    when (state.status) {
+                        LockStatus.TURNED_OFF -> R.string.turn_on
+                        LockStatus.NO_SCREEN_LOCK -> R.string.set_screen_lock
+                        LockStatus.NEEDS_ACCESS -> R.string.allow_access
+                        else -> R.string.choose_apps
+                    }
+                ),
+                onAction,
+                Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
 
-            item {
-                Spacer(modifier = Modifier.height(32.dp))
-            }
+/** What is left to set up. Disappears once everything is done. */
+@Composable
+private fun Setup(
+    state: HomeUiState,
+    onSetScreenLock: () -> Unit,
+    onAllowAccess: () -> Unit,
+    onChooseApps: () -> Unit,
+    onAllowCamera: () -> Unit
+) {
+    // While App Lock is off there is no telling whether access is allowed
+    if (state.status == LockStatus.TURNED_OFF) return
+    val hasAccess = state.status == LockStatus.ON || state.status == LockStatus.NO_APPS
+    val isDone = state.status == LockStatus.ON && state.setup.canUseCamera
+    if (isDone) return
 
-            item {
-                SecurityActivitySection()
-            }
+    SectionTitle(stringResource(R.string.setup_title))
+    SetupStep(stringResource(R.string.setup_screen_lock), null, state.setup.hasScreenLock, onSetScreenLock)
+    RowDivider()
+    if (state.setup.hasScreenLock) {
+        SetupStep(stringResource(R.string.setup_access), null, hasAccess, onAllowAccess)
+        RowDivider()
+    }
+    SetupStep(stringResource(R.string.setup_apps), null, state.lockedCount > 0, onChooseApps)
+    RowDivider()
+    SetupStep(
+        stringResource(R.string.setup_camera),
+        stringResource(R.string.setup_camera_body),
+        state.setup.canUseCamera,
+        onAllowCamera
+    )
+}
 
-            item {
-                Spacer(modifier = Modifier.height(32.dp))
-            }
-
-            item {
-                QuickActionsSection(
-                    onNavigateToEvents = onNavigateToEvents,
-                    onNavigateToProtection = onNavigateToProtection,
-                    onNavigateToVault = onNavigateToVault,
-                    onNavigateToProtectedApps = onNavigateToProtectedApps
-                )
-            }
-            
-            item {
-                Spacer(modifier = Modifier.height(32.dp))
-            }
-
-            item {
-                EvidenceSummarySection(
-                    onNavigateToVault = onNavigateToVault
-                )
-            }
-            
-            item {
-                Spacer(modifier = Modifier.height(32.dp))
-            }
-
-            item {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "WCMP SECURITY ARCHITECTURE",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline
+@Composable
+private fun SetupStep(title: String, subtitle: String?, done: Boolean, onClick: () -> Unit) {
+    val description = stringResource(if (done) R.string.done else R.string.not_done)
+    InfoRow(
+        title = title,
+        subtitle = subtitle,
+        onClick = onClick.takeUnless { done },
+        titleColor = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.semantics { stateDescription = description },
+        leading = {
+            Box(
+                Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .then(
+                        if (done) Modifier.background(MaterialTheme.wcmpColors.sign)
+                        else Modifier.border(2.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (done) {
+                    Icon(
+                        painterResource(R.drawable.ic_check),
+                        contentDescription = null,
+                        tint = MaterialTheme.wcmpColors.onSign,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
         }
-    }
+    )
 }

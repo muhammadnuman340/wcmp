@@ -1,53 +1,55 @@
 package com.numan.wcmp.ui.theme
-import androidx.compose.material3.MaterialTheme
 
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
-import androidx.compose.runtime.CompositionLocalProvider
+private val LocalWcmpColors = staticCompositionLocalOf { LightWcmpColors }
 
-/**
- * WCMP Theme Foundation
- * Defaults to Dark Security Theme for an authentic cybersecurity aesthetic,
- * while supporting light mode when explicitly configured.
- */
+val MaterialTheme.wcmpColors: WcmpColors
+    @Composable get() = LocalWcmpColors.current
+
+private val WcmpShapes = Shapes(
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(20.dp)
+)
+
 @Composable
-fun WCMPTheme(
+fun WcmpTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) WcmpDarkColorScheme else WcmpLightColorScheme
-
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
-            val window = (view.context as? Activity)?.window
-            if (window != null) {
-                // Remove status bar color override so it can be transparent
-                val insetsController = WindowCompat.getInsetsController(window, view)
-                insetsController.isAppearanceLightStatusBars = !darkTheme
-                insetsController.isAppearanceLightNavigationBars = !darkTheme
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !darkTheme
+                isAppearanceLightNavigationBars = !darkTheme
             }
         }
     }
 
     CompositionLocalProvider(
-        LocalWcmpSpacing provides WcmpSpacing()
+        LocalWcmpColors provides if (darkTheme) DarkWcmpColors else LightWcmpColors
     ) {
         MaterialTheme(
-            colorScheme = colorScheme,
+            colorScheme = if (darkTheme) WcmpDarkColorScheme else WcmpLightColorScheme,
             typography = WcmpTypography,
             shapes = WcmpShapes,
             content = content
         )
     }
 }
-
-val MaterialTheme.spacing: WcmpSpacing
-    @Composable
-    get() = LocalWcmpSpacing.current

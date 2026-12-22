@@ -1,54 +1,48 @@
 package com.numan.wcmp.data.repository
 
+import android.app.Application
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
 import com.numan.wcmp.data.local.apps.InstalledAppDataSource
+import com.numan.wcmp.data.local.database.WcmpDatabase
 import com.numan.wcmp.data.local.database.dao.ProtectedAppDao
 import com.numan.wcmp.data.local.database.entity.ProtectedAppEntity
 import com.numan.wcmp.feature.protectedapps.model.ProtectedApp
 import com.numan.wcmp.feature.protectedapps.model.ProtectedAppCategory
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
 class ProtectedAppsRepositoryTest {
 
-    class FakeProtectedAppDao : ProtectedAppDao {
-        val database = mutableMapOf<String, ProtectedAppEntity>()
+    private lateinit var database: WcmpDatabase
+    private lateinit var dao: ProtectedAppDao
 
-        override fun observeAllProtectedApps(): Flow<List<ProtectedAppEntity>> = flowOf(database.values.toList())
-        override fun observeProtectedAppsOnly(): Flow<List<ProtectedAppEntity>> = flowOf(database.values.filter { it.isProtected })
-        override fun observeAppByPackageName(packageName: String): Flow<ProtectedAppEntity?> = flowOf(database[packageName])
-        override suspend fun observeAppByPackageNameSync(packageName: String): ProtectedAppEntity? = database[packageName]
-        
-        override suspend fun insertApp(app: ProtectedAppEntity): Long {
-            database[app.packageName] = app
-            return 1L
-        }
-        
-        override suspend fun updateApp(app: ProtectedAppEntity): Int {
-            database[app.packageName] = app
-            return 1
-        }
-        
-        override suspend fun deleteApp(packageName: String): Int {
-            database.remove(packageName)
-            return 1
-        }
-        
-        override suspend fun deleteAllApps(): Int {
-            database.clear()
-            return 1
-        }
+    @Before
+    fun openDatabase() {
+        database = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext<Application>(),
+            WcmpDatabase::class.java
+        ).allowMainThreadQueries().build()
+        dao = database.protectedAppDao()
     }
+
+    @After
+    fun closeDatabase() = database.close()
 
     @Test
     fun `refreshing apps merges correctly and preserves existing protection`() = runBlocking {
-        val dao = FakeProtectedAppDao()
         val appList = mutableListOf<ProtectedApp>()
         val dataSource = mock<InstalledAppDataSource> {
             on { getInstalledApps() } doReturn appList
@@ -99,7 +93,6 @@ class ProtectedAppsRepositoryTest {
 
     @Test
     fun `bulk protection sets status on multiple packages`() = runBlocking {
-        val dao = FakeProtectedAppDao()
         val dataSource = mock<InstalledAppDataSource> {
             on { getInstalledApps() } doReturn emptyList()
         }
@@ -130,4 +123,20 @@ class ProtectedAppsRepositoryTest {
         assertTrue(dao.observeAppByPackageNameSync("com.app1")!!.isProtected)
         assertTrue(dao.observeAppByPackageNameSync("com.app2")!!.isProtected)
     }
+
+    @Test
+    fun `removed apps leave the list unless they are locked`() = runBlocking {
+        val installed = mutableListOf(app("com.stays"), app("com.goes"), app("com.locked"))
+        val dataSource = mock<InstalledAppDataSource> { on { getInstalledApps() } doReturn installed }
+        val repository = DefaultProtectedAppsRepository(dataSource, dao)
+        repository.refreshInstalledApps()
+        repository.setProtected("com.locked", true)
+
+        installed.removeAll { it.packageName != "com.stays" }
+        repository.refreshInstalledApps()
+
+        assertEquals(setOf("com.stays", "com.locked"), dao.allApps().map { it.packageName }.toSet())
+    }
+
+    private fun app(packageName: String) = ProtectedApp(packageName = packageName, name = packageName)
 }

@@ -8,8 +8,8 @@
 
 ## 2. Build Environment
 - **Compile SDK**: 36
-- **Kotlin**: 1.9.24
-- **AGP**: 8.5.2
+- **Kotlin**: 2.1.0
+- **AGP**: 8.13.2
 - **Java**: 11
 - **Shrinker**: R8 (Enabled for release)
 
@@ -22,8 +22,8 @@
 ## 4. Security Summary
 - **Storage**: All evidence is AES-GCM encrypted and stored in `filesDir/evidence`.
 - **Key Management**: Keys are generated and stored inside the Android KeyStore.
-- **Biometrics**: AppLock enforces BiometricPrompt / Device Credential fallback to access sensitive Vault features.
-- **Tamper Detection**: Health Evaluator detects `INTEGRITY_ERROR`, `MISSING_FILE`, and `KEY_UNAVAILABLE`.
+- **Biometrics**: Locked apps and WCMP itself ask for BiometricPrompt or the device credential.
+- **Tamper Detection**: A photo that was changed, is missing or lost its key is shown as unreadable, never as a partial picture.
 
 ## 5. Privacy Summary
 - **Network**: Completely offline. No HTTP networking dependencies exist.
@@ -33,7 +33,7 @@
 - **Logging**: Production source has been scrubbed of all `Log.d` and stack trace leakage.
 
 ## 6. Automated Test Results
-- **JVM Unit Tests**: 54/54 Passed. Code coverage spans the Encryption pipeline, Health Evaluator, Room Migrations, and Security Session models.
+- **JVM Unit Tests**: 90 passed. They cover encryption, the lock and the ways around it, the app list, the activity log, the real screens, and a picture of every screen.
 
 ## 7. Build Results
 - **Debug**: `assembleDebug` builds successfully.
@@ -51,35 +51,32 @@
 - **Hardware Abstractions**: CameraX, MediaRecorder, FusedLocationProvider, and AccessibilityService transition reliability require physical device testing.
 
 ## 11. Manual QA Checklist
-Execute the following on a physical Android device prior to production rollout:
+Automated tests cover the lock logic and draw every screen, but not real fingerprint, camera or accessibility hardware. Do these on a real phone before release.
 
-### Installation & Home
-- [ ] Install release APK.
-- [ ] Launch application without crash.
-- [ ] Verify Dashboard protection states and event counts.
+### First run
+- [ ] WCMP asks for your fingerprint or PIN before showing anything.
+- [ ] Allow access shows the explanation first, and No thanks does not open settings.
+- [ ] After turning access on, Home changes to the next step by itself.
 
-### Protected Apps
-- [ ] Verify discovery of installed packages.
-- [ ] Protect an app and confirm persistence on restart.
+### App Lock
+- [ ] A locked app shows the lock screen before its content can be read.
+- [ ] The right fingerprint opens it, and it does not ask again while it stays open.
+- [ ] Back, Home and the back gesture never reveal the app.
+- [ ] Open a locked app, go to recent apps, switch back: still locked.
+- [ ] Unlock an app, turn the screen off and on: locked again.
+- [ ] With Settings locked, opening Android settings asks first.
+- [ ] Restart the phone and open a locked app straight away: it asks.
 
-### Accessibility Monitoring
-- [ ] Enable Accessibility Service.
-- [ ] Launch a protected app and verify a Security Event is recorded.
+### Photos
+- [ ] Take a test photo in Settings. It appears in Activity, the right way up.
+- [ ] Fail an unlock twice: a photo appears with the right app and time.
+- [ ] Open a locked app and go back: a photo appears.
+- [ ] Delete one entry, then delete all.
 
-### App Lock & Biometrics
-- [ ] Trigger App Lock on Vault access.
-- [ ] Authenticate successfully.
-- [ ] Cancel authentication and verify access is denied.
-
-### Evidence Capture
-- [ ] **Camera**: Grant permission, capture, verify encrypted Room presence.
-- [ ] **Audio**: Grant permission, record, verify encrypted Room presence.
-- [ ] **Location**: Grant permission, fetch coordinate, verify encrypted Room presence.
-
-### Vault & Diagnostics
-- [ ] Verify decrypted evidence displays correctly in the Vault.
-- [ ] Verify Diagnostics tab accurately reflects current system permissions and health.
-- [ ] Verify screenshot capture is blocked on the Vault.
+### Comfort
+- [ ] Light and dark, and the largest text size in Android settings.
+- [ ] TalkBack reads the lock screen, the app switches and the activity list sensibly.
+- [ ] An Android 10 phone or emulator can unlock with a PIN.
 
 ## 12. Final Release Criteria
-- **REQUIRES MANUAL QA**. Once the manual QA checklist above passes on a physical device, WCMP is ready for Google Play submission.
+- **REQUIRES MANUAL QA** on a physical device, then WCMP is ready for Google Play submission.

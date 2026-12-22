@@ -7,9 +7,9 @@ import com.numan.wcmp.feature.applock.AppLockActivity
 class DefaultAppLockPresenter(private val context: Context) : AppLockPresenter {
     override fun presentLockScreen(packageName: String, applicationName: String?) {
         val intent = Intent(context, AppLockActivity::class.java).apply {
-            putExtra("EXTRA_PACKAGE_NAME", packageName)
+            putExtra(AppLockActivity.EXTRA_PACKAGE_NAME, packageName)
             if (applicationName != null) {
-                putExtra("EXTRA_APPLICATION_NAME", applicationName)
+                putExtra(AppLockActivity.EXTRA_APPLICATION_NAME, applicationName)
             }
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP or

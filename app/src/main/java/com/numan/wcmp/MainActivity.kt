@@ -1,24 +1,105 @@
 package com.numan.wcmp
 
 import android.os.Bundle
-import android.view.WindowManager
-import androidx.activity.ComponentActivity
+import android.os.PowerManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withResumed
+import com.numan.wcmp.core.access.PhoneAccess
+import com.numan.wcmp.core.security.AndroidWcmpAuthenticator
+import com.numan.wcmp.core.security.DeviceAuth
+import com.numan.wcmp.core.security.secureWindow
+import com.numan.wcmp.data.WcmpRepositoryProvider
+import com.numan.wcmp.domain.protection.AuthenticationResult
+import com.numan.wcmp.feature.applock.AppLockScreen
+import com.numan.wcmp.feature.applock.LockPrompt
+import com.numan.wcmp.ui.WcmpShell
+import com.numan.wcmp.ui.WcmpThemeFromSettings
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity() {
+/** WCMP itself, behind the same lock as the apps it protects. */
+class MainActivity : FragmentActivity() {
+
+    private val lock = WcmpRepositoryProvider.wcmpLock
+    private var prompt by mutableStateOf(LockPrompt.WAITING)
+    private var authJob: Job? = null
+    private var hasAsked = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        // Prevent Android Recents screen from capturing sensitive security events or settings
-        window.setFlags(
-            WindowManager.LayoutParams.FLAG_SECURE,
-            WindowManager.LayoutParams.FLAG_SECURE
-        )
-
+        secureWindow()
         enableEdgeToEdge()
         setContent {
-            WcmpApp()
+            WcmpThemeFromSettings {
+                val isUnlocked by lock.isUnlocked.collectAsStateWithLifecycle()
+                if (isUnlocked) {
+                    WcmpShell()
+                } else {
+                    AppLockScreen(
+                        appName = stringResource(R.string.app_name),
+                        prompt = prompt,
+                        onUnlock = ::askToUnlock,
+                        onLeave = { moveTaskToBack(true) },
+                        onOpenSettings = { PhoneAccess.openScreenLockSettings(this) }
+                    )
+                }
+            }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        lock.onReturn()
+        // With no PIN or fingerprint on the phone there is nothing to check against.
+        // Home then asks the user to set one before anything can be locked.
+        if (!DeviceAuth.hasScreenLock(this)) lock.unlock()
+        forgetPhotosIfLocked()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!lock.isUnlocked.value && !hasAsked) askToUnlock()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Android 10 checks the PIN on a screen of its own, which stops this one for a moment
+        if (authJob?.isActive != true) hasAsked = false
+        if (isChangingConfigurations) return
+        if (getSystemService(PowerManager::class.java).isInteractive) lock.onLeave() else lock.lock()
+        forgetPhotosIfLocked()
+    }
+
+    private fun askToUnlock() {
+        if (authJob?.isActive == true) return
+        hasAsked = true
+        prompt = LockPrompt.WAITING
+        authJob = lifecycleScope.launch {
+            withResumed {}
+            val result = AndroidWcmpAuthenticator(
+                activity = this@MainActivity,
+                title = getString(R.string.unlock_app, getString(R.string.app_name)),
+                subtitle = getString(R.string.unlock_subtitle)
+            ).authenticate()
+            when (result) {
+                AuthenticationResult.SUCCESS -> lock.unlock()
+                AuthenticationResult.CANCELLED -> prompt = LockPrompt.WAITING
+                AuthenticationResult.FAILED -> prompt = LockPrompt.NO_MATCH
+                AuthenticationResult.ERROR,
+                AuthenticationResult.UNAVAILABLE -> prompt = LockPrompt.PROBLEM
+            }
+        }
+    }
+
+    private fun forgetPhotosIfLocked() {
+        if (!lock.isUnlocked.value) WcmpRepositoryProvider.getPhotoStore(this).forgetOpenPhotos()
     }
 }

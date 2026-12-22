@@ -1,160 +1,123 @@
 package com.numan.wcmp.feature.applock
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.numan.wcmp.ui.haptics.rememberWcmpHaptics
+import com.numan.wcmp.R
+import com.numan.wcmp.ui.components.FilledButton
+import com.numan.wcmp.ui.components.LineButton
+import com.numan.wcmp.ui.components.MaxContentWidth
+import com.numan.wcmp.ui.theme.SignInk
+import com.numan.wcmp.ui.theme.wcmpColors
 
+enum class LockPrompt {
+    /** Waiting for the owner. */
+    WAITING,
+
+    /** The last try did not match. */
+    NO_MATCH,
+
+    /** The phone could not run the check. */
+    PROBLEM,
+
+    /** The phone has no PIN, pattern, fingerprint or face to check against. */
+    NO_SCREEN_LOCK
+}
+
+/** The full-screen signboard shown over a locked app, and over WCMP itself. */
 @Composable
 fun AppLockScreen(
-    packageName: String,
-    applicationName: String?,
-    isBiometricAvailable: Boolean,
-    uiStatus: String = if (isBiometricAvailable) "READY" else "NO_BIOMETRICS",
-    onAuthenticateClick: () -> Unit,
-    onCancelClick: () -> Unit
+    appName: String,
+    prompt: LockPrompt,
+    onUnlock: () -> Unit,
+    onLeave: () -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val haptics = rememberWcmpHaptics()
-
-    BackHandler {
-        onCancelClick()
-    }
-
+    val colors = MaterialTheme.wcmpColors
     Box(
-        modifier = Modifier
+        modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+            .background(colors.lockGround)
+            .safeDrawingPadding(),
         contentAlignment = Alignment.Center
     ) {
         Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(32.dp)
+            Modifier
+                .widthIn(max = MaxContentWidth)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 28.dp, vertical = 32.dp),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
             Icon(
-                imageVector = Icons.Rounded.Lock,
-                contentDescription = "Locked",
-                modifier = Modifier.size(64.dp),
-                tint = MaterialTheme.colorScheme.primary
+                painterResource(R.drawable.ic_lock),
+                contentDescription = null,
+                tint = colors.lockTitle,
+                modifier = Modifier.size(44.dp)
             )
-            
-            Spacer(modifier = Modifier.height(24.dp))
-            
-            Text(
-                text = "WCMP PROTECTION",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 2.sp
-            )
-            
-            Spacer(modifier = Modifier.height(8.dp))
-            
-            Text(
-                text = applicationName ?: packageName,
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
-            )
-            
-            Spacer(modifier = Modifier.height(16.dp))
-            
-            AnimatedContent(
-                targetState = uiStatus,
-                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(200)) },
-                label = "AppLockState"
-            ) { targetState ->
-                when (targetState) {
-                    "READY" -> {
-                        Text(
-                            text = "AUTHENTICATING",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                    "FAILED" -> {
-                        Text(
-                            text = "AUTHENTICATION FAILED",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.error,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                    "NO_BIOMETRICS" -> {
-                        Text(
-                            text = "BIOMETRICS UNAVAILABLE",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.error,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                    else -> {
-                        Text(
-                            text = "USE DEVICE CREDENTIALS",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-            }
-            
-            Spacer(modifier = Modifier.height(48.dp))
-            
-            if (!isBiometricAvailable) {
-                Text(
-                    text = "Biometric authentication is not available on this device.\nPlease check device security settings.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-            } else {
-                Button(
-                    onClick = {
-                        haptics.heavyClick()
-                        onAuthenticateClick()
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.background
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text("UNLOCK APP", fontWeight = FontWeight.Bold)
-                }
-                
-                Spacer(modifier = Modifier.height(16.dp))
-            }
-            
-            TextButton(
-                onClick = onCancelClick,
-                colors = ButtonDefaults.textButtonColors(
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Column(
+                Modifier.padding(vertical = 40.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text("CANCEL")
+                Text(
+                    stringResource(R.string.lock_title, appName),
+                    style = MaterialTheme.typography.displayLarge,
+                    color = colors.lockTitle,
+                    modifier = Modifier.semantics { heading() }
+                )
+                Text(
+                    stringResource(
+                        when (prompt) {
+                            LockPrompt.WAITING -> R.string.lock_waiting
+                            LockPrompt.NO_MATCH -> R.string.lock_no_match
+                            LockPrompt.PROBLEM -> R.string.lock_problem
+                            LockPrompt.NO_SCREEN_LOCK -> R.string.lock_no_screen_lock
+                        }
+                    ),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = colors.onLockGround,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val needsScreenLock = prompt == LockPrompt.NO_SCREEN_LOCK
+                FilledButton(
+                    text = stringResource(if (needsScreenLock) R.string.set_screen_lock else R.string.unlock),
+                    onClick = if (needsScreenLock) onOpenSettings else onUnlock,
+                    // Ink on the yellow board by day, yellow on navy by night
+                    container = if (colors.lockGround == colors.sign) SignInk else colors.sign,
+                    content = if (colors.lockGround == colors.sign) colors.sign else SignInk,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                LineButton(
+                    text = stringResource(R.string.go_back),
+                    onClick = onLeave,
+                    color = colors.onLockGround,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }

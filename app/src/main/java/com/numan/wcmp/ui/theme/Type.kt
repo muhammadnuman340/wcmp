@@ -1,55 +1,57 @@
 package com.numan.wcmp.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.numan.wcmp.R
 
-// WCMP Premium V2 Typography System
+private val Archivo = FontFamily(
+    Font(R.font.archivo_bold, FontWeight.Bold),
+    Font(R.font.archivo_black, FontWeight.Black)
+)
+
+private val Inter = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_semibold, FontWeight.SemiBold)
+)
+
+private fun archivo(size: Int, line: Int, weight: FontWeight, tracking: Double) = TextStyle(
+    fontFamily = Archivo,
+    fontWeight = weight,
+    fontSize = size.sp,
+    lineHeight = line.sp,
+    letterSpacing = tracking.em,
+    platformStyle = PlatformTextStyle(includeFontPadding = false)
+)
+
+private fun inter(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(
+    fontFamily = Inter,
+    fontWeight = weight,
+    fontSize = size.sp,
+    lineHeight = line.sp,
+    letterSpacing = 0.sp
+)
+
+/** Archivo speaks in titles and buttons, Inter does the explaining. Nothing is smaller than 14sp. */
 val WcmpTypography = Typography(
-    displayLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 32.sp,
-        lineHeight = 38.sp,
-        letterSpacing = 0.5.sp
-    ),
-    headlineMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
-        letterSpacing = 0.25.sp
-    ),
-    titleLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 18.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.15.sp
-    ),
-    bodyLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.15.sp
-    ),
-    labelLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.1.sp,
-        fontFeatureSettings = "tnum"
-    ),
-    bodySmall = TextStyle( // Caption
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 18.sp,
-        letterSpacing = 0.25.sp,
-        fontFeatureSettings = "tnum"
-    )
+    displayLarge = archivo(44, 46, FontWeight.Black, -0.015),
+    displayMedium = archivo(38, 40, FontWeight.Black, -0.015),
+    displaySmall = archivo(34, 36, FontWeight.Black, -0.015),
+    headlineLarge = archivo(32, 36, FontWeight.Black, -0.015),
+    headlineMedium = archivo(28, 32, FontWeight.Black, -0.015),
+    headlineSmall = archivo(22, 28, FontWeight.Bold, -0.01),
+    titleLarge = archivo(20, 26, FontWeight.Bold, -0.005),
+    titleMedium = inter(16, 24, FontWeight.SemiBold),
+    titleSmall = inter(14, 20, FontWeight.SemiBold),
+    bodyLarge = inter(16, 24),
+    bodyMedium = inter(15, 22),
+    bodySmall = inter(14, 20),
+    labelLarge = archivo(16, 20, FontWeight.Bold, 0.0),
+    labelMedium = inter(14, 18, FontWeight.SemiBold),
+    labelSmall = inter(14, 18, FontWeight.SemiBold)
 )

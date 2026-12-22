@@ -1,46 +1,34 @@
 # Who Checked My Phone (WCMP) 🛡️
 
-[![Android](https://img.shields.io/badge/Platform-Android%208.0%2B-green.svg)](https://developer.android.com)
+[![Android](https://img.shields.io/badge/Platform-Android%2010%2B-green.svg)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Language-Kotlin-blue.svg)](https://kotlinlang.org)
 [![Compose](https://img.shields.io/badge/UI-Jetpack%20Compose-blueviolet.svg)](https://developer.android.com/jetpack/compose)
 [![Encryption](https://img.shields.io/badge/Encryption-AES--256--GCM-red.svg)](https://developer.android.com/reference/javax/crypto/Cipher)
 [![License](https://img.shields.io/badge/License-Proprietary-lightgrey.svg)]()
 
-**Who Checked My Phone (WCMP)** is an advanced, privacy-first security and anti-snoop suite for Android devices. WCMP protects user privacy by detecting unauthorized device handling, securing individual apps behind an instant biometric/PIN lock, and capturing tamper-evident security telemetry when unauthorized access is attempted.
+**Who Checked My Phone (WCMP)** locks the apps you choose behind your phone's fingerprint, face or PIN, and shows you who tried to open them. Everything stays on the phone.
 
 ---
 
-## ✨ Features
+## Features
 
-* **🛡️ Smart App Lock**
-  * Lock any installed application behind a secure PIN or Biometric prompt.
-  * Real-time foreground detection powered by Android Accessibility Services and Usage Stats.
-  * Low latency, seamless unlock flow returning control immediately to the protected app.
+* **App Lock:** choose any app, and it asks before it opens. It locks again when you leave it or the screen turns off.
+* **Failed unlock photos:** a front camera photo when someone fails to unlock an app or walks away. Optional.
+* **Activity:** every failed try with its photo, app and time.
+* **WCMP is locked too:** nobody can open it to turn protection off or delete photos of themselves.
+* **Encrypted photos:** AES-256-GCM with a key held by Android Keystore. Photos are decrypted in memory only.
+* **Offline:** no internet permission, account, ads or analytics.
 
-* **📷 Failed Unlock Photo**
-  * Takes a front camera photo when unlocking a protected app fails or is cancelled.
-  * Stored with SHA-256 verification hashes and incident telemetry.
+## How it is built
 
-* **🔐 Encrypted Evidence Vault**
-  * Hardware-backed **AES-256-GCM** authenticated encryption powered by **Android Keystore**.
-  * Zero-knowledge local storage: Decryption keys remain exclusively within the device's secure hardware element.
-  * Screen capture protection via `FLAG_SECURE` prevents unauthorized screenshots or screen mirroring of evidence records.
+* Kotlin, Jetpack Compose (Material 3), Coroutines and StateFlow
+* Room and DataStore for storage, CameraX for photos, WorkManager to refresh the app list
+* An accessibility service that reads the name of the app on screen, and nothing else
+* Look: `ui/theme` (NumanX yellow, Archivo and Inter). Shared parts: `ui/components`
 
-* **📊 Security Dashboard & Monitoring**
-  * Live status of armed protection, recent security activity, and total encrypted evidence counters.
-  * Browse failed unlock photos with their time and app.
+### Looking at the screens without a phone
 
----
-
-## 🏗️ Architecture & Tech Stack
-
-* **Language:** Kotlin
-* **UI Framework:** Jetpack Compose with Material Design 3
-* **Concurrency:** Kotlin Coroutines & Asynchronous `StateFlow`
-* **Local Persistence:** Room Database (SQLite) + Encrypted SharedPreferences
-* **Hardware Security:** Android Keystore Provider (`AES/GCM/NoPadding`)
-* **Camera Integration:** CameraX
-* **Background Tasks:** Android Jetpack WorkManager
+`./gradlew testDebugUnitTest` draws every screen to `app/build/screens`, in light, dark, large text, tablet and sideways.
 
 ---
 
@@ -74,10 +62,8 @@ Comprehensive architecture plans, security audits, and phase implementation note
 
 ---
 
-## 🔒 Privacy & Permissions
+## Permissions
 
-WCMP requires specific Android capabilities strictly for security and device protection:
-* **Camera (`android.permission.CAMERA`)**: For a photo when unlocking a protected app fails or is cancelled.
-* **Accessibility (`WcmpAccessibilityService`)**: For real-time foreground app change detection.
-
-All captured telemetry remains 100% on-device and is hardware-encrypted.
+* **Accessibility:** to know when a locked app opens
+* **Camera:** for a photo when unlocking fails or is cancelled. Optional
+* **Hide overlay windows:** keeps other apps from drawing over WCMP's buttons

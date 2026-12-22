@@ -33,23 +33,7 @@ class DefaultProtectedAppsRepository(
     }
 
     override suspend fun refreshInstalledApps() {
-        val installedApps = appDataSource.getInstalledApps()
-        val currentSavedApps = protectedAppDao.observeAllProtectedApps()
-
-        installedApps.forEach { app ->
-            // Update DB with discovered app.
-            // But we must NOT overwrite isProtected if it is true in the DB already.
-            val existing = protectedAppDao.observeAppByPackageNameSync(app.packageName)
-            if (existing != null) {
-                protectedAppDao.insertApp(app.copy(isProtected = existing.isProtected).toEntity())
-            } else {
-                protectedAppDao.insertApp(app.toEntity())
-            }
-        }
-        
-        // Note: we don't aggressively delete apps that are uninstalled,
-        // to maintain protection state if the user reinstalls, or we could.
-        // For WCMP, keeping the protected state of missing apps is safer for now.
+        protectedAppDao.syncInstalled(appDataSource.getInstalledApps().map { it.toEntity() })
     }
 
     override suspend fun setProtected(packageName: String, isProtected: Boolean) {

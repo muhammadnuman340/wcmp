@@ -16,6 +16,7 @@ object EvidenceCrypto {
     private const val ALGORITHM = "AES/GCM/NoPadding"
     private const val TAG_LENGTH_BIT = 128
     private const val IV_LENGTH_BYTE = 12
+    private const val MAX_IN_MEMORY_BYTES = 40L * 1024 * 1024
     const val MIN_ENCRYPTED_FILE_SIZE_BYTES = 1 + 1 + IV_LENGTH_BYTE + (TAG_LENGTH_BIT / 8) // 30 bytes
 
     fun encryptFile(
@@ -95,6 +96,37 @@ object EvidenceCrypto {
                     secureDelete(decryptedFile)
                     throw EvidenceEncryptionException("Integrity check failed or incorrect key", e)
                 }
+            }
+        }
+    }
+
+    /**
+     * Decrypts into memory, so a readable copy of the photo is never written to storage.
+     * Nothing is returned unless the whole file passes its integrity check.
+     */
+    fun decryptToBytes(keyManager: EvidenceKeyManager, encryptedFile: File): ByteArray {
+        val secretKey = keyManager.getExistingKey()
+            ?: throw EvidenceEncryptionException("KEY_UNAVAILABLE: Decryption key not found in KeyStore")
+        if (encryptedFile.length() !in MIN_ENCRYPTED_FILE_SIZE_BYTES..MAX_IN_MEMORY_BYTES) {
+            throw EvidenceEncryptionException("Unexpected encrypted file size: ${encryptedFile.length()}")
+        }
+
+        FileInputStream(encryptedFile).use { input ->
+            val version = input.read()
+            if (version != EvidenceEncryptionVersion.V1) {
+                throw EvidenceEncryptionException("Unsupported encryption version: $version")
+            }
+            val ivLength = input.read()
+            if (ivLength != IV_LENGTH_BYTE) {
+                throw EvidenceEncryptionException("Invalid IV length: $ivLength")
+            }
+            val iv = readExactBytes(input, ivLength)
+            val cipher = Cipher.getInstance(ALGORITHM)
+            cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(TAG_LENGTH_BIT, iv))
+            return try {
+                cipher.doFinal(input.readBytes())
+            } catch (e: Exception) {
+                throw EvidenceEncryptionException("Integrity check failed or incorrect key", e)
             }
         }
     }

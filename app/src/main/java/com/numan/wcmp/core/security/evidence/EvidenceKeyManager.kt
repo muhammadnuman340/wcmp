@@ -25,8 +25,9 @@ class DefaultEvidenceKeyManager : EvidenceKeyManager {
         private const val ALIAS_EVIDENCE_KEY_V1 = "WCMP_Evidence_Key_V1"
     }
 
-    private val keyStore: KeyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply {
-        load(null)
+    // Opened on first use: a key store problem may cost a photo, but must never stop apps from locking
+    private val keyStore: KeyStore by lazy {
+        KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
     }
 
     @Synchronized

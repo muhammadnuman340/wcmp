@@ -1,12 +1,11 @@
 package com.numan.wcmp.data
 
 import android.content.Context
+import android.os.SystemClock
+import com.numan.wcmp.core.security.WcmpLock
+import com.numan.wcmp.core.security.evidence.PhotoStore
 import com.numan.wcmp.core.evidence.AndroidCameraCaptureStrategy
 import com.numan.wcmp.core.monitoring.AccessibilityForegroundMonitor
-import com.numan.wcmp.core.permissions.CapabilityManager
-import com.numan.wcmp.core.permissions.CapabilityRepository
-import com.numan.wcmp.core.permissions.DefaultRuntimePermissionManager
-import com.numan.wcmp.core.permissions.DefaultSpecialAccessManager
 import com.numan.wcmp.core.security.evidence.DefaultEvidenceKeyManager
 import com.numan.wcmp.core.security.evidence.EncryptedEvidenceStorage
 import com.numan.wcmp.data.local.apps.DefaultInstalledAppDataSource
@@ -20,10 +19,6 @@ import com.numan.wcmp.domain.evidence.DefaultEvidenceCaptureCoordinator
 import com.numan.wcmp.domain.evidence.EvidenceCaptureCoordinator
 import com.numan.wcmp.domain.evidence.EvidencePolicy
 import com.numan.wcmp.domain.evidence.EvidenceType
-import com.numan.wcmp.domain.evidence.health.AndroidEvidenceDirectoryProvider
-import com.numan.wcmp.domain.evidence.health.DefaultEvidenceIntegrityService
-import com.numan.wcmp.domain.evidence.health.EvidenceHealthEvaluator
-import com.numan.wcmp.domain.evidence.health.EvidenceIntegrityService
 import com.numan.wcmp.domain.protection.AppLockController
 import com.numan.wcmp.domain.protection.DefaultAppLockPolicy
 import com.numan.wcmp.domain.protection.DefaultAppLockPresenter
@@ -42,10 +37,10 @@ object WcmpRepositoryProvider {
     )
 
     @Volatile
-    private var securityRepository: SecurityRepository? = null
+    private var photoStore: PhotoStore? = null
 
     @Volatile
-    private var capabilityRepository: CapabilityRepository? = null
+    private var securityRepository: SecurityRepository? = null
 
     @Volatile
     private var protectedAppsRepository: ProtectedAppsRepository? = null
@@ -60,29 +55,12 @@ object WcmpRepositoryProvider {
     private var evidenceCaptureCoordinator: EvidenceCaptureCoordinator? = null
 
     @Volatile
-    private var evidenceIntegrityService: EvidenceIntegrityService? = null
-
-    @Volatile
     private var securitySessionManager: SecuritySessionManager? = null
 
     fun getSecuritySessionManager(): SecuritySessionManager {
         return securitySessionManager ?: synchronized(this) {
             securitySessionManager ?: SecuritySessionManager().also {
                 securitySessionManager = it
-            }
-        }
-    }
-
-    fun getEvidenceIntegrityService(context: Context): EvidenceIntegrityService {
-        val appContext = context.applicationContext
-        return evidenceIntegrityService ?: synchronized(this) {
-            evidenceIntegrityService ?: run {
-                val keyManager = DefaultEvidenceKeyManager()
-                val directoryProvider = AndroidEvidenceDirectoryProvider(appContext)
-                val healthEvaluator = EvidenceHealthEvaluator(appContext.filesDir, keyManager)
-                DefaultEvidenceIntegrityService(directoryProvider, keyManager, healthEvaluator).also {
-                    evidenceIntegrityService = it
-                }
             }
         }
     }
@@ -186,20 +164,15 @@ object WcmpRepositoryProvider {
         }
     }
 
-    fun getCapabilityRepository(context: Context): CapabilityRepository {
+    fun getPhotoStore(context: Context): PhotoStore {
         val appContext = context.applicationContext
-        return capabilityRepository ?: synchronized(this) {
-            capabilityRepository ?: run {
-                val runtimePermissionManager = DefaultRuntimePermissionManager(appContext)
-                val specialAccessManager = DefaultSpecialAccessManager(appContext)
-                val capabilityManager = CapabilityManager(
-                    runtimePermissionManager,
-                    specialAccessManager
-                )
-                CapabilityRepository(capabilityManager).also {
-                    capabilityRepository = it
-                }
+        return photoStore ?: synchronized(this) {
+            photoStore ?: PhotoStore(appContext.filesDir, getSecurityRepository(appContext)).also {
+                photoStore = it
             }
         }
     }
+
+    /** Whether WCMP itself is unlocked. Lost when the process ends, so it always starts locked. */
+    val wcmpLock = WcmpLock(now = SystemClock::elapsedRealtime)
 }
