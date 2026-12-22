@@ -79,7 +79,8 @@ fun ActivityScreen(
     val shown = remember(attempts, filter) {
         attempts.orEmpty().filter {
             when (filter) {
-                ActivityFilter.NOT_UNLOCKED -> it.isSuspicious || it.kind == Attempt.Kind.TEST_PHOTO
+                ActivityFilter.NOT_UNLOCKED ->
+                    it.isSuspicious || it.kind == Attempt.Kind.TEST_PHOTO || it.kind == Attempt.Kind.NOT_PROTECTED
                 ActivityFilter.PHOTOS -> it.photoId != null
                 ActivityFilter.REPORTS -> false
                 ActivityFilter.EVERYTHING -> true
@@ -155,7 +156,7 @@ fun AttemptRow(
     showDay: Boolean = false,
     isNew: Boolean = false
 ) {
-    val time = attempt.clock()
+    val time = attempt.whenText()
     InfoRow(
         title = attempt.title(),
         subtitle = if (showDay) stringResource(R.string.day_and_time, dayName(attempt.day()), time) else time,
@@ -167,6 +168,8 @@ fun AttemptRow(
                 when {
                     attempt.photoId != null -> PhotoThumbnail(attempt.photoId, size = 52.dp)
                     attempt.packageName != null -> AppIcon(attempt.packageName, size = 52.dp)
+                    attempt.kind == Attempt.Kind.NOT_PROTECTED ->
+                        IconTile(R.drawable.ic_lock_open, size = 52.dp, tint = MaterialTheme.wcmpColors.warning)
                     else -> IconTile(R.drawable.ic_image_off, size = 52.dp)
                 }
                 KindSign(attempt.kind, Modifier.align(Alignment.BottomEnd).offset(6.dp, 6.dp))
@@ -231,6 +234,7 @@ private fun KindSign(kind: Attempt.Kind, modifier: Modifier = Modifier) {
         Attempt.Kind.UNLOCKED -> R.drawable.ic_check to colors.good
         Attempt.Kind.NOT_CHECKED -> R.drawable.ic_info to colors.info
         Attempt.Kind.TEST_PHOTO -> R.drawable.ic_camera to colors.other
+        Attempt.Kind.NOT_PROTECTED -> R.drawable.ic_info to colors.warning
     }
     Box(
         modifier

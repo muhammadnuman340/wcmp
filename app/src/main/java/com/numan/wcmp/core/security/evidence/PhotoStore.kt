@@ -11,6 +11,7 @@ import android.provider.MediaStore
 import android.util.LruCache
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.exifinterface.media.ExifInterface
+import com.numan.wcmp.core.problems.Problems
 import com.numan.wcmp.data.repository.SecurityRepository
 import com.numan.wcmp.ui.components.PhotoResult
 import java.io.ByteArrayInputStream
@@ -38,7 +39,8 @@ class PhotoStore(
                 ?: return@withContext PhotoResult.Unreadable
             cache.put(key, bitmap)
             PhotoResult.Ready(bitmap.asImageBitmap())
-        } catch (_: KeyUnavailableException) {
+        } catch (e: KeyUnavailableException) {
+            Problems.note("Opening a photo", e)
             PhotoResult.KeyUnavailable
         } catch (_: Exception) {
             PhotoResult.Unreadable
@@ -71,7 +73,8 @@ class PhotoStore(
                 details.put(MediaStore.Images.Media.IS_PENDING, 0)
                 resolver.update(uri, details, null, null)
                 true
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Problems.note("Saving a copy of a photo", e)
                 target?.let { resolver.delete(it, null, null) }
                 false
             }

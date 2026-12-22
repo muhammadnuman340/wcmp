@@ -10,3 +10,6 @@
 
 # Keep the Application class
 -keep class com.numan.wcmp.WcmpApplication { *; }
+
+# Error names stay readable in the list of problems that the owner can copy from Settings
+-keepnames class * extends java.lang.Throwable

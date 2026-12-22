@@ -41,7 +41,7 @@ fun VaultEvidenceEntity.toDomainModel(): VaultEvidence {
         title = title,
         type = VaultEvidenceType.valueOf(type),
         relatedEvent = relatedEventId,
-        timestamp = timestamp.toString(), // Simplified mapping for UI
+        timestamp = timestamp.toString(),
         size = size,
         category = VaultCategory.valueOf(category),
         latitude = latitude,
@@ -60,10 +60,10 @@ fun VaultEvidence.toEntity(): VaultEvidenceEntity {
         title = title,
         type = type.name,
         relatedEventId = relatedEvent,
-        timestamp = System.currentTimeMillis(), // Fallback for sample mapping
+        timestamp = timestamp.toLongOrNull() ?: System.currentTimeMillis(),
         size = size,
         category = category.name,
-        storageStatus = "NOT_STORED",
+        storageStatus = if (isEncrypted) "STORED" else "NOT_STORED",
         latitude = latitude,
         longitude = longitude,
         accuracyMeters = accuracyMeters,

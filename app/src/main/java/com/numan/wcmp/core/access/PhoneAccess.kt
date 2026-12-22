@@ -26,6 +26,21 @@ object PhoneAccess {
         ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
             PackageManager.PERMISSION_GRANTED
 
+    /** Whether WCMP's access is switched on in Android settings, even if Android isn't running it. */
+    fun isAccessibilityAllowed(context: Context): Boolean {
+        val own = ComponentName(context, WcmpAccessibilityService::class.java)
+        return Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            .orEmpty()
+            .split(':')
+            .any { ComponentName.unflattenFromString(it) == own }
+    }
+
+    fun openNotificationSettings(context: Context) = open(
+        context,
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    )
+
     fun openAccessibilitySettings(context: Context) {
         val service = ComponentName(context, WcmpAccessibilityService::class.java).flattenToString()
         open(

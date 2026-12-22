@@ -6,7 +6,7 @@ WCMP is made by NumanX Studio. It keeps your data on your phone. It has no accou
 
 ## App activity
 
-With Accessibility access, WCMP sees which app is on screen so it can lock the apps you choose. It logs when protected apps are opened and whether unlocking worked. It does not read text or passwords.
+With Accessibility access, WCMP sees which app is on screen so it can lock the apps you choose. It logs when protected apps are opened and whether unlocking worked, and when your apps stopped being locked. It does not read text or passwords.
 
 ## Watch my phone
 
@@ -19,6 +19,14 @@ WCMP lists the apps you can launch so that you can choose which to protect.
 ## Camera
 
 If you allow it, WCMP takes a front camera photo when unlocking a protected app fails or is cancelled, or when you ask it to. If you save a copy of a photo to your gallery, that copy is not encrypted and other apps can see it.
+
+## Notifications
+
+Only if you turn them on. They can name the app that someone tried to open, and never show a photo.
+
+## Errors
+
+WCMP keeps a list of errors it ran into, so that you can copy it from Settings. It is never sent anywhere.
 
 ## Storage
 

@@ -16,6 +16,8 @@
 * **Watch my phone:** turn it on when you leave the phone somewhere. You get a report of each unlock, which apps were opened and for how long. Off unless you start it, from Home or a quick settings button.
 * **Failed unlock photos:** a front camera photo when someone fails to unlock an app or goes back without unlocking. Optional. The lock screen says so while the photo is taken, and each try without a photo says why.
 * **Activity:** every failed try with its photo, app and time, a photo gallery and all reports. Old activity can delete itself after 30 or 90 days.
+* **Gaps in protection:** if someone switches WCMP off, Activity shows from when until when, and why.
+* **Notifications:** for new tries and for protection that stopped. Both off until you switch them on.
 * **WCMP is locked too:** nobody can open it to turn protection off or delete photos of themselves.
 * **Encrypted photos:** AES-256-GCM with a key held by Android Keystore. Photos are decrypted in memory only.
 * **Offline:** no internet permission, account, ads or analytics.
@@ -67,4 +69,5 @@ Comprehensive architecture plans, security audits, and phase implementation note
 
 * **Accessibility:** to know when a locked app opens
 * **Camera:** for a photo when unlocking fails or is cancelled. Optional
+* **Notifications:** only asked for when you switch one on
 * **Hide overlay windows:** keeps other apps from drawing over WCMP's buttons

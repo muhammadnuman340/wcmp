@@ -3,6 +3,7 @@ package com.numan.wcmp.core.background.workers
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.numan.wcmp.core.problems.Problems
 import com.numan.wcmp.data.WcmpRepositoryProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -21,7 +22,7 @@ class InstalledAppsSyncWorker(
             
             Result.success()
         } catch (e: Exception) {
-            // Log this securely in a real environment
+            Problems.note("Reading the list of apps", e)
             // Return retry for transient failures during sync
             Result.retry()
         }

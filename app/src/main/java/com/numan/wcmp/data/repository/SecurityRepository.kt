@@ -11,6 +11,7 @@ import com.numan.wcmp.domain.evidence.PhotoProblem
 import com.numan.wcmp.domain.protection.RelockDelay
 import com.numan.wcmp.feature.protectedapps.model.ProtectedApp
 import com.numan.wcmp.feature.vault.model.VaultEvidence
+import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -22,6 +23,16 @@ interface SecurityRepository {
 
     /** Adds to an entry that its photo is saved, or with [problem] why there is none. */
     suspend fun setPhotoResult(eventId: String, problem: PhotoProblem?)
+    suspend fun markInterruptedPhotos(startedAt: Long)
+    suspend fun countFailedTriesSince(time: Long): Int
+
+    /** The time that apps are not being locked, if that is now. */
+    suspend fun openProtectionGap(): SecurityEventEntity?
+    suspend fun endProtectionGap(id: String, duration: Long)
+
+    /** Errors that WCMP ran into, newest first. */
+    fun observeProblems(): Flow<List<SecurityEventEntity>>
+    suspend fun addProblem(place: String, detail: String, time: Long)
     suspend fun deleteSecurityEvent(id: String)
     suspend fun deleteAllSecurityEvents()
     suspend fun deleteSecurityEventsBefore(time: Long)
@@ -47,6 +58,18 @@ interface SecurityRepository {
 
     val notificationAlertsEnabled: Flow<Boolean>
     suspend fun setNotificationAlerts(enabled: Boolean)
+
+    /** Whether the owner wants to hear about new tries. */
+    val notifiesTries: Flow<Boolean>
+    suspend fun setNotifiesTries(on: Boolean)
+
+    /** Whether the owner wants to hear that apps are no longer being locked. */
+    val notifiesProtection: Flow<Boolean>
+    suspend fun setNotifiesProtection(on: Boolean)
+
+    /** When apps were last known to be locked, or 0 when nothing is being protected. */
+    val protectedAt: Flow<Long>
+    suspend fun setProtectedAt(time: Long)
 
     val relockDelay: Flow<RelockDelay>
     suspend fun setRelockDelay(delay: RelockDelay)
@@ -90,6 +113,42 @@ class DefaultSecurityRepository(
 
     override suspend fun setPhotoResult(eventId: String, problem: PhotoProblem?) {
         securityEventDao.setPhotoResult(eventId, if (problem == null) 1 else 0, problem?.name)
+    }
+
+    override suspend fun markInterruptedPhotos(startedAt: Long) {
+        securityEventDao.markInterruptedPhotos(startedAt)
+    }
+
+    override suspend fun countFailedTriesSince(time: Long): Int = securityEventDao.countFailedTriesSince(time)
+
+    override suspend fun openProtectionGap(): SecurityEventEntity? = securityEventDao.openProtectionGap()
+
+    override suspend fun endProtectionGap(id: String, duration: Long) {
+        securityEventDao.endProtectionGap(id, duration)
+    }
+
+    override fun observeProblems(): Flow<List<SecurityEventEntity>> = securityEventDao.observeProblems()
+
+    override suspend fun addProblem(place: String, detail: String, time: Long) {
+        // The same thing going wrong over and over says no more than once an hour does
+        val newest = securityEventDao.newestProblem()
+        val isRepeat = newest != null && newest.title == place && newest.description == detail &&
+            time - newest.timestamp in 0 until REPEAT_MILLIS
+        if (isRepeat) return
+        securityEventDao.insertEvent(
+            SecurityEventEntity(
+                id = UUID.randomUUID().toString(),
+                type = "PROBLEM",
+                severity = "INFO",
+                title = place,
+                description = detail,
+                trigger = "WCMP",
+                timestamp = time,
+                evidenceCount = 0,
+                duration = 0
+            )
+        )
+        securityEventDao.keepNewestProblems(MAX_PROBLEMS)
     }
     
     override suspend fun deleteSecurityEvent(id: String) {
@@ -157,6 +216,15 @@ class DefaultSecurityRepository(
     override val notificationAlertsEnabled: Flow<Boolean> = preferences.notificationAlertsEnabled
     override suspend fun setNotificationAlerts(enabled: Boolean) = preferences.setNotificationAlerts(enabled)
 
+    override val notifiesTries: Flow<Boolean> = preferences.notifiesTries
+    override suspend fun setNotifiesTries(on: Boolean) = preferences.setNotifiesTries(on)
+
+    override val notifiesProtection: Flow<Boolean> = preferences.notifiesProtection
+    override suspend fun setNotifiesProtection(on: Boolean) = preferences.setNotifiesProtection(on)
+
+    override val protectedAt: Flow<Long> = preferences.protectedAt
+    override suspend fun setProtectedAt(time: Long) = preferences.setProtectedAt(time)
+
     override val relockDelay: Flow<RelockDelay> = preferences.relockDelay
     override suspend fun setRelockDelay(delay: RelockDelay) = preferences.setRelockDelay(delay)
 
@@ -180,4 +248,9 @@ class DefaultSecurityRepository(
 
     override val audioEvidenceEnabled: Flow<Boolean> = preferences.audioEvidenceEnabled
     override suspend fun setAudioEvidence(enabled: Boolean) = preferences.setAudioEvidence(enabled)
+
+    private companion object {
+        const val REPEAT_MILLIS = 60 * 60 * 1000L
+        const val MAX_PROBLEMS = 50
+    }
 }

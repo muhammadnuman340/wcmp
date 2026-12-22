@@ -2,6 +2,12 @@ package com.numan.wcmp.domain.evidence
 
 /** Why a try has no photo. Saved with the try by name, so don't rename these. */
 enum class PhotoProblem {
+    /** The photo is being taken. Stays like this if WCMP is stopped, until it starts again. */
+    PENDING,
+
+    /** WCMP was stopped before the photo was done. */
+    INTERRUPTED,
+
     /** The owner switched photos off. */
     SWITCHED_OFF,
 

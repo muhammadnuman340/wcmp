@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.numan.wcmp.core.notifications.WcmpNotifications
 import com.numan.wcmp.core.security.evidence.PhotoStore
 import com.numan.wcmp.data.WcmpRepositoryProvider
 import com.numan.wcmp.data.repository.ProtectedAppsRepository
@@ -38,7 +39,9 @@ class ActivityViewModel(
     apps: ProtectedAppsRepository,
     private val photoStore: PhotoStore,
     private val watcher: PhoneWatcher,
-    private val resolver: ContentResolver
+    private val resolver: ContentResolver,
+    /** Takes away the notification about new tries, once they have been seen. */
+    private val hideNotification: () -> Unit = {}
 ) : ViewModel() {
 
     /** Null while the log is still loading. */
@@ -74,6 +77,7 @@ class ActivityViewModel(
     fun onOpened() {
         if (isOpen) return
         isOpen = true
+        hideNotification()
         viewModelScope.launch {
             _newSince.value = security.activitySeenAt.first()
             security.setActivitySeenAt(System.currentTimeMillis())
@@ -102,7 +106,8 @@ class ActivityViewModel(
                     WcmpRepositoryProvider.getProtectedAppsRepository(app),
                     WcmpRepositoryProvider.getPhotoStore(app),
                     WcmpRepositoryProvider.getPhoneWatcher(app),
-                    app.contentResolver
+                    app.contentResolver,
+                    WcmpNotifications(app)::hideTries
                 )
             }
         }

@@ -2,11 +2,21 @@ package com.numan.wcmp.feature.activity
 
 import com.numan.wcmp.data.local.database.entity.SecurityEventEntity
 import com.numan.wcmp.domain.evidence.PhotoProblem
+import com.numan.wcmp.domain.protection.GapCause
+import com.numan.wcmp.domain.protection.ProtectionLog
 import com.numan.wcmp.feature.vault.model.VaultEvidence
 import com.numan.wcmp.feature.vault.model.VaultEvidenceType
 import java.time.LocalDate
 
-/** One time somebody tried to open a locked app. */
+/** A time that locked apps were not being locked. */
+data class ProtectionGap(
+    /** Null when a newer version of WCMP wrote it down. */
+    val cause: GapCause?,
+    /** Null while it is still going on. */
+    val endedAt: Long?
+)
+
+/** One time somebody tried to open a locked app, or that apps were not locked at all. */
 data class Attempt(
     val id: String,
     val kind: Kind,
@@ -16,7 +26,9 @@ data class Attempt(
     val time: Long,
     val photoId: String?,
     /** Why there is no photo. Null when there is one, or when WCMP doesn't know. */
-    val photoProblem: PhotoProblem? = null
+    val photoProblem: PhotoProblem? = null,
+    /** Only for [Kind.NOT_PROTECTED]. */
+    val gap: ProtectionGap? = null
 ) {
     enum class Kind {
         /** The fingerprint, face or PIN did not match. */
@@ -30,7 +42,10 @@ data class Attempt(
         NOT_CHECKED,
 
         /** A photo the owner took from Settings. */
-        TEST_PHOTO
+        TEST_PHOTO,
+
+        /** Apps opened without a check for a while. */
+        NOT_PROTECTED
     }
 
     /** True for the ones worth looking at: someone did not get in. */
@@ -41,7 +56,8 @@ private val kindByEventType = mapOf(
     "AUTHENTICATION_FAILED" to Attempt.Kind.FAILED,
     "AUTHENTICATION_CANCELLED" to Attempt.Kind.LEFT,
     "AUTHENTICATION_SUCCESS" to Attempt.Kind.UNLOCKED,
-    "AUTHENTICATION_ERROR" to Attempt.Kind.NOT_CHECKED
+    "AUTHENTICATION_ERROR" to Attempt.Kind.NOT_CHECKED,
+    ProtectionLog.EVENT_TYPE to Attempt.Kind.NOT_PROTECTED
 )
 
 /** How many people did not get in after [seenAt], when the owner last looked. */
@@ -78,7 +94,11 @@ fun buildAttempts(
             appName = event.applicationLabel ?: event.packageName?.let { appNames[it] },
             time = event.timestamp,
             photoId = photoByEvent[event.id]?.id,
-            photoProblem = PhotoProblem.entries.find { it.name == event.photoProblem }
+            photoProblem = PhotoProblem.entries.find { it.name == event.photoProblem },
+            gap = if (kind != Attempt.Kind.NOT_PROTECTED) null else ProtectionGap(
+                cause = GapCause.entries.find { it.name == event.trigger },
+                endedAt = if (event.status == ProtectionLog.STATUS_OPEN) null else event.timestamp + event.duration
+            )
         )
     }
     // Test photos have no event. Neither does a photo saved just before the app was killed,

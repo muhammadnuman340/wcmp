@@ -2,6 +2,7 @@ package com.numan.wcmp.feature.activity
 
 import com.numan.wcmp.data.local.database.entity.SecurityEventEntity
 import com.numan.wcmp.domain.evidence.PhotoProblem
+import com.numan.wcmp.domain.protection.GapCause
 import com.numan.wcmp.feature.vault.model.VaultCategory
 import com.numan.wcmp.feature.vault.model.VaultEvidence
 import com.numan.wcmp.feature.vault.model.VaultEvidenceType
@@ -44,6 +45,17 @@ class AttemptTest {
             listOf(PhotoProblem.SCREEN_GONE, null, null),
             buildAttempts(listOf(missed, older, fromNewerVersion), emptyList()).map { it.photoProblem }
         )
+    }
+
+    @Test
+    fun `a gap says why and until when, and is not a try`() {
+        val open = event("g1", "PROTECTION_OFF", 100).copy(trigger = "ACCESS_OFF", status = "OPEN")
+        val ended = event("g2", "PROTECTION_OFF", 50).copy(trigger = "SOMETHING_NEW", status = "ENDED", duration = 7)
+        val entries = buildAttempts(listOf(open, ended), emptyList())
+        assertEquals(
+            listOf(ProtectionGap(GapCause.ACCESS_OFF, null), ProtectionGap(null, 57)), entries.map { it.gap }
+        )
+        assertEquals(0, entries.countNew(0))
     }
 
     @Test

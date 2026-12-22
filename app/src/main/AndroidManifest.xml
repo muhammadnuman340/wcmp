@@ -5,6 +5,8 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- Hides other apps' overlays while WCMP is on screen, so they cannot trick a tap -->
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
+    <!-- Only asked for when the owner switches a notification on in Settings -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Android 11+ package visibility: only apps the user can launch, which are the ones App Lock can protect -->
     <queries>

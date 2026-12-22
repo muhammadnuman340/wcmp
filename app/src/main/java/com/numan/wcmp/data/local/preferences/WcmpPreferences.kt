@@ -19,6 +19,9 @@ class WcmpPreferences(private val context: Context) {
         val WRONG_PIN = booleanPreferencesKey("wrong_pin")
         val APP_ACCESS = booleanPreferencesKey("app_access")
         val NOTIFICATION_ALERTS = booleanPreferencesKey("notification_alerts")
+        val NOTIFIES_TRIES = booleanPreferencesKey("notifies_tries")
+        val NOTIFIES_PROTECTION = booleanPreferencesKey("notifies_protection")
+        val PROTECTED_AT = longPreferencesKey("protected_at")
         val ANIMATIONS = booleanPreferencesKey("animations")
         val THEME = stringPreferencesKey("theme")
         val WELCOME_SEEN = booleanPreferencesKey("welcome_seen")
@@ -78,6 +81,22 @@ class WcmpPreferences(private val context: Context) {
     val locationEvidenceEnabled: Flow<Boolean> = context.dataStore.data.map { it[LOCATION_EVIDENCE] ?: true }
     suspend fun setLocationEvidence(enabled: Boolean) {
         context.dataStore.edit { it[LOCATION_EVIDENCE] = enabled }
+    }
+
+    /** Both off until the owner switches them on, which is also when Android asks for permission. */
+    val notifiesTries: Flow<Boolean> = context.dataStore.data.map { it[NOTIFIES_TRIES] ?: false }
+    suspend fun setNotifiesTries(on: Boolean) {
+        context.dataStore.edit { it[NOTIFIES_TRIES] = on }
+    }
+
+    val notifiesProtection: Flow<Boolean> = context.dataStore.data.map { it[NOTIFIES_PROTECTION] ?: false }
+    suspend fun setNotifiesProtection(on: Boolean) {
+        context.dataStore.edit { it[NOTIFIES_PROTECTION] = on }
+    }
+
+    val protectedAt: Flow<Long> = context.dataStore.data.map { it[PROTECTED_AT] ?: 0L }
+    suspend fun setProtectedAt(time: Long) {
+        context.dataStore.edit { it[PROTECTED_AT] = time }
     }
 
     val relockDelay: Flow<RelockDelay> =

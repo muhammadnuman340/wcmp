@@ -157,6 +157,8 @@ fun AttemptScreen(
 }
 
 private fun PhotoProblem?.explanation(): Int = when (this) {
+    PhotoProblem.PENDING -> R.string.no_photo_yet
+    PhotoProblem.INTERRUPTED -> R.string.no_photo_interrupted
     PhotoProblem.SWITCHED_OFF -> R.string.no_photo_switched_off
     PhotoProblem.NOT_ALLOWED -> R.string.no_photo_not_allowed
     PhotoProblem.SCREEN_GONE -> R.string.no_photo_screen_gone
@@ -166,7 +168,7 @@ private fun PhotoProblem?.explanation(): Int = when (this) {
 }
 
 @Composable
-private fun Detail(label: String, value: String, icon: @Composable () -> Unit) {
+internal fun Detail(label: String, value: String, icon: @Composable () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()

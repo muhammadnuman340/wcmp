@@ -23,6 +23,8 @@
 - **Storage**: All evidence is AES-GCM encrypted and stored in `filesDir/evidence`.
 - **Key Management**: Keys are generated and stored inside the Android KeyStore. They are numbered, each photo says which one it needs, and a number that a saved photo needs is never given to a new key. A key store error stops the new photo from being saved, and never touches older ones.
 - **Photos**: Taken by the WCMP screen that is showing. There is no background camera service.
+- **Gaps in protection**: Each time locked apps stop being locked is recorded, with cause, start and end. After a force stop WCMP can only say when it was last seen working. The phone being off is not counted.
+- **Errors**: Kept on the phone, at most 50, and shown in Settings when there are any.
 - **Order**: A failed try is saved first, with its own time. Its photo, or the reason there is none, is added after.
 - **Biometrics**: Locked apps and WCMP itself ask for BiometricPrompt or the device credential.
 - **Tamper Detection**: A photo that was changed or is missing is shown as unreadable, never as a partial picture. A photo whose key the phone does not give is reported as that, not as damaged.
@@ -35,7 +37,7 @@
 - **Logging**: Production source has been scrubbed of all `Log.d` and stack trace leakage.
 
 ## 6. Automated Test Results
-- **JVM Unit Tests**: 178 passed. They cover encryption, the photo key when the key store fails, the lock and the ways around it, Watch my phone, the database upgrade from version 6, the app list, the activity log, the real screens, and a picture of every screen.
+- **JVM Unit Tests**: 207 passed. They cover encryption, the photo key when the key store fails, gaps in protection, notifications, the lock and the ways around it, Watch my phone, the database upgrade from version 6, the app list, the activity log, the real screens, and a picture of every screen.
 
 ## 7. Build Results
 - **Debug**: `assembleDebug` builds successfully.
@@ -78,6 +80,22 @@ Automated tests cover the lock logic and draw every screen, but not real fingerp
 - [ ] Turn Accessibility access off while watching. Home says watching is paused.
 - [ ] Add the quick settings button in Settings and start watching with it.
 - [ ] Leave it on overnight and check the battery use in Android settings.
+
+### Gaps in protection
+- [ ] Lock an app, turn WCMP's access off in Android settings and on again: Activity shows "Your apps weren't locked" with both times.
+- [ ] Force stop WCMP in Android settings, then open it: Activity shows the gap from when it was last seen working. Check that Android really took the access away.
+- [ ] Restart the phone and wait two minutes: no gap is recorded.
+- [ ] Install a newer version over this one: no gap is recorded.
+- [ ] Leave the phone alone overnight, then look for "Android wasn't running it".
+
+### Notifications
+- [ ] Switch both on. Android asks for permission once.
+- [ ] Say no: Settings shows "Android is blocking these", and tapping it asks again or opens Android settings.
+- [ ] Fail an unlock: a silent notification appears. Tapping it asks to unlock WCMP, then opens Activity, and it is gone.
+- [ ] Turn WCMP's access off: "Your apps aren't locked" appears, and goes when the access is back.
+
+### Problems
+- [ ] After all tests, look in Settings under About. If Problems is there, open it, copy the text and send it.
 
 ### Photos
 - [ ] Save a copy of a photo. It appears in the gallery, in the WCMP folder.

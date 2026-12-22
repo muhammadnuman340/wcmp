@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.numan.wcmp.R
+import com.numan.wcmp.domain.protection.GapCause
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -21,6 +22,25 @@ fun Attempt.title(): String {
         Attempt.Kind.UNLOCKED -> stringResource(R.string.attempt_unlocked, app)
         Attempt.Kind.NOT_CHECKED -> stringResource(R.string.attempt_not_checked, app)
         Attempt.Kind.TEST_PHOTO -> stringResource(R.string.attempt_test_photo)
+        Attempt.Kind.NOT_PROTECTED -> stringResource(R.string.gap_title)
+    }
+}
+
+/** When it was: a moment for a try, or from when until when for a gap. */
+@Composable
+fun Attempt.whenText(): String {
+    if (gap == null) return clock()
+    val start = clock()
+    // The day is already above the entry, so only another day needs saying
+    val end = gap.endedAt?.let {
+        if (dayOf(it) == day()) clock(it) else stringResource(R.string.day_and_time, dayName(dayOf(it)), clock(it))
+    }
+    val startIsUnsure = gap.cause == GapCause.FOUND_OFF
+    return when {
+        end == null && startIsUnsure -> stringResource(R.string.gap_some_time_after, start)
+        end == null -> stringResource(R.string.gap_since, start)
+        startIsUnsure -> stringResource(R.string.gap_between, start, end)
+        else -> stringResource(R.string.gap_from_to, start, end)
     }
 }
 

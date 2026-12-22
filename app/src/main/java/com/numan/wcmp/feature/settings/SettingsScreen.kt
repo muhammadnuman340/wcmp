@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -49,7 +50,7 @@ import com.numan.wcmp.ui.theme.ThemeChoice
 import com.numan.wcmp.ui.theme.balanced
 import com.numan.wcmp.ui.theme.wcmpColors
 
-private enum class OpenDialog { RELOCK, KEEP, DELETE_ALL, PRIVACY, LICENCES }
+private enum class OpenDialog { RELOCK, KEEP, DELETE_ALL, PRIVACY, LICENCES, PROBLEMS }
 
 /** 0 is for ever. */
 private val KeepOptions = listOf(0, 90, 30)
@@ -65,6 +66,10 @@ fun SettingsScreen(
     onSetKeepDays: (Int) -> Unit,
     /** Null on phones where an app cannot offer its quick settings button. */
     onAddTile: (() -> Unit)?,
+    onSetNotifiesTries: (Boolean) -> Unit,
+    onSetNotifiesProtection: (Boolean) -> Unit,
+    onAllowNotifications: () -> Unit,
+    onCopyProblems: (String) -> Unit,
     onOpenAccessibility: () -> Unit,
     onDeleteAll: () -> Unit,
     modifier: Modifier = Modifier
@@ -131,6 +136,35 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_camera_off),
                     subtitle = stringResource(R.string.settings_camera_off_body),
                     onClick = onAllowCamera
+                )
+            }
+        }
+
+        SectionTitle(stringResource(R.string.settings_notifications))
+        CardGroup {
+            SwitchRow(
+                leading = { IconTile(R.drawable.ic_person, size = 40.dp, tint = colors.info) },
+                title = stringResource(R.string.notify_tries),
+                subtitle = stringResource(R.string.notify_tries_body),
+                checked = state.notifiesTries,
+                onCheckedChange = onSetNotifiesTries
+            )
+            RowDivider()
+            SwitchRow(
+                leading = { IconTile(R.drawable.ic_lock_open, size = 40.dp, tint = colors.warning) },
+                title = stringResource(R.string.notify_protection),
+                subtitle = stringResource(R.string.notify_protection_body),
+                checked = state.notifiesProtection,
+                onCheckedChange = onSetNotifiesProtection
+            )
+            if (state.isNotifyingBlocked) {
+                RowDivider()
+                InfoRow(
+                    leading = { IconTile(R.drawable.ic_info, size = 40.dp, tint = colors.bad) },
+                    title = stringResource(R.string.notify_blocked),
+                    subtitle = stringResource(R.string.notify_blocked_body),
+                    onClick = onAllowNotifications,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                 )
             }
         }
@@ -202,6 +236,17 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_licences),
                 onClick = { dialog = OpenDialog.LICENCES }
             )
+            if (state.problems.isNotEmpty()) {
+                RowDivider()
+                InfoRow(
+                    leading = { IconTile(R.drawable.ic_info, size = 40.dp, tint = colors.warning) },
+                    title = stringResource(R.string.settings_problems),
+                    subtitle = pluralStringResource(
+                        R.plurals.settings_problems_body, state.problems.size, state.problems.size
+                    ),
+                    onClick = { dialog = OpenDialog.PROBLEMS }
+                )
+            }
         }
     }
 
@@ -263,6 +308,21 @@ fun SettingsScreen(
                 resources.openRawResource(R.raw.licences).bufferedReader().use { it.readText() }
             }
             TextDialog(stringResource(R.string.settings_licences), text, onDismiss = { dialog = null })
+        }
+        OpenDialog.PROBLEMS -> {
+            val report = remember(state.problems) { problemReport(state.problems) }
+            ConfirmDialog(
+                title = stringResource(R.string.settings_problems),
+                body = stringResource(R.string.problems_body) + "\n\n" + report,
+                confirm = stringResource(R.string.copy),
+                dismiss = stringResource(R.string.close),
+                confirmColor = MaterialTheme.colorScheme.primary,
+                onConfirm = {
+                    dialog = null
+                    onCopyProblems(report)
+                },
+                onDismiss = { dialog = null }
+            )
         }
         null -> Unit
     }

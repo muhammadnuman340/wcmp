@@ -7,6 +7,7 @@ import com.numan.wcmp.domain.evidence.EvidenceCaptureRequest
 import com.numan.wcmp.domain.evidence.EvidenceCaptureResult
 import com.numan.wcmp.domain.evidence.EvidenceTrigger
 import com.numan.wcmp.domain.evidence.EvidenceType
+import com.numan.wcmp.domain.evidence.PhotoProblem
 import com.numan.wcmp.domain.security.ForegroundApp
 import com.numan.wcmp.domain.security.SecuritySessionManager
 import kotlinx.coroutines.CoroutineScope
@@ -31,6 +32,8 @@ class AppLockController(
     /** How long an app stays open to come back to after leaving it. */
     private val relockAfterMillis: () -> Long = { 0L },
     private val onUnlocked: (packageName: String) -> Unit = {},
+    /** Someone did not get in. Called once it is saved, with its photo if there is one. */
+    private val onFailedTry: suspend (appName: String?) -> Unit = {},
     // Not the clock on the wall, which someone could turn back
     private val now: () -> Long = { System.nanoTime() / 1_000_000 }
 ) {
@@ -133,6 +136,7 @@ class AppLockController(
         )
         if (result is EvidenceCaptureResult.Success) sessionManager?.recordEvidence()
         securityRepository.setPhotoResult(entry.id, result.photoProblem())
+        onFailedTry(entry.applicationLabel)
     }
 
     private fun entryFor(packageName: String, result: AuthenticationResult, time: Long, sessionId: String?) =
@@ -169,7 +173,11 @@ class AppLockController(
             timestamp = time,
             evidenceCount = 0,
             duration = 0L,
-            status = result.name
+            status = result.name,
+            photoProblem = when (result) {
+                AuthenticationResult.FAILED, AuthenticationResult.CANCELLED -> PhotoProblem.PENDING.name
+                else -> null
+            }
         )
 
     private companion object {

@@ -1,6 +1,9 @@
 package com.numan.wcmp.ui
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.Build
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -50,6 +53,7 @@ import com.numan.wcmp.feature.activity.ActivityScreen
 import com.numan.wcmp.feature.activity.ActivityViewModel
 import com.numan.wcmp.feature.activity.Attempt
 import com.numan.wcmp.feature.activity.AttemptScreen
+import com.numan.wcmp.feature.activity.GapScreen
 import com.numan.wcmp.feature.activity.PhotoViewer
 import com.numan.wcmp.feature.apps.AppsScreen
 import com.numan.wcmp.feature.apps.AppsViewModel
@@ -77,7 +81,11 @@ private data class Place(val tab: Tab, val attemptId: String? = null, val report
 
 /** Everything behind the lock: the four tabs and what they open. */
 @Composable
-fun WcmpShell() {
+fun WcmpShell(
+    /** Set when a notification asks for Activity. */
+    opensActivity: Boolean = false,
+    onOpenedActivity: () -> Unit = {}
+) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val home: HomeViewModel = viewModel(factory = HomeViewModel.factory(context))
@@ -124,6 +132,33 @@ fun WcmpShell() {
         cameraRequest.launch(Manifest.permission.CAMERA)
     }
 
+    var askedToNotifyAt by remember { mutableLongStateOf(0L) }
+    val notifyRequest = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        refresh()
+        val wasNotShown = SystemClock.elapsedRealtime() - askedToNotifyAt < 300
+        if (!granted && wasNotShown) PhoneAccess.openNotificationSettings(context)
+    }
+
+    fun allowNotifications() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            askedToNotifyAt = SystemClock.elapsedRealtime()
+            notifyRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            PhoneAccess.openNotificationSettings(context)
+        }
+    }
+
+    fun copyProblems(report: String) {
+        context.getSystemService(ClipboardManager::class.java)
+            ?.setPrimaryClip(ClipData.newPlainText(resources.getString(R.string.settings_problems), report))
+        // Since Android 13 the phone itself shows that something was copied
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            scope.launch { snackbar.showSnackbar(resources.getString(R.string.copied)) }
+        }
+    }
+
     fun setLocked(packageName: String, locked: Boolean) {
         apps.setLocked(packageName, locked)
         snackbar.currentSnackbarData?.dismiss()
@@ -158,6 +193,15 @@ fun WcmpShell() {
     fun openActivity(filter: ActivityFilter) {
         activityFilter = filter
         tab = Tab.ACTIVITY
+    }
+
+    LaunchedEffect(opensActivity) {
+        if (!opensActivity) return@LaunchedEffect
+        openPhotoId = null
+        openAttemptId = null
+        openReportId = null
+        openActivity(ActivityFilter.NOT_UNLOCKED)
+        onOpenedActivity()
     }
 
     fun stopWatching() = home.stopWatching { openReportId = it }
@@ -214,7 +258,18 @@ fun WcmpShell() {
                                 var attempt by remember { mutableStateOf<Attempt?>(null) }
                                 attempts?.firstOrNull { it.id == place.attemptId }?.let { attempt = it }
                                 attempt?.let { open ->
-                                    AttemptScreen(
+                                    val gap = open.gap
+                                    if (gap != null) {
+                                        GapScreen(
+                                            entry = open,
+                                            gap = gap,
+                                            onBack = { openAttemptId = null },
+                                            onDelete = {
+                                                openAttemptId = null
+                                                activity.delete(open)
+                                            }
+                                        )
+                                    } else AttemptScreen(
                                         attempt = open,
                                         onBack = { openAttemptId = null },
                                         onDelete = {
@@ -300,6 +355,16 @@ fun WcmpShell() {
                                         onAddTile = if (PhoneAccess.canOfferTile) {
                                             { PhoneAccess.offerWatchTile(context) }
                                         } else null,
+                                        onSetNotifiesTries = { on ->
+                                            settings.setNotifiesTries(on)
+                                            if (on && !state.canNotify) allowNotifications()
+                                        },
+                                        onSetNotifiesProtection = { on ->
+                                            settings.setNotifiesProtection(on)
+                                            if (on && !state.canNotify) allowNotifications()
+                                        },
+                                        onAllowNotifications = ::allowNotifications,
+                                        onCopyProblems = ::copyProblems,
                                         onOpenAccessibility = { showDisclosure = true },
                                         onDeleteAll = settings::deleteAllActivity
                                     )

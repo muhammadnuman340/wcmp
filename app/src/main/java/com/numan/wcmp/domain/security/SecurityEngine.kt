@@ -1,5 +1,6 @@
 package com.numan.wcmp.domain.security
 
+import com.numan.wcmp.BuildConfig
 import com.numan.wcmp.data.repository.ProtectedAppsRepository
 import com.numan.wcmp.domain.protection.AppLockController
 import com.numan.wcmp.domain.protection.AppLockState
@@ -22,7 +23,8 @@ class SecurityEngine(
     private val eventProcessor: SecurityEventProcessor,
     private val appLockController: AppLockController?,
     private val coroutineScope: CoroutineScope,
-    private val sessionManager: SecuritySessionManager? = null
+    private val sessionManager: SecuritySessionManager? = null,
+    private val ownPackage: String = BuildConfig.APPLICATION_ID
 ) {
     private val _state = MutableStateFlow(SecurityEngineState.DISABLED)
     val state: StateFlow<SecurityEngineState> = _state.asStateFlow()
@@ -142,7 +144,7 @@ class SecurityEngine(
 
         // If WCMP itself is in the foreground, check if AppLockController is actively locking/authenticating.
         // Do NOT tear down the active protected session while AppLockActivity is prompting for biometrics.
-        if (app.packageName == "com.numan.wcmp") {
+        if (app.packageName == ownPackage) {
             val lockState = appLockController?.state?.value
             if (lockState == AppLockState.LOCK_REQUIRED || lockState == AppLockState.AUTHENTICATING) {
                 return

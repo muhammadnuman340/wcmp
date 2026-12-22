@@ -1,5 +1,6 @@
 package com.numan.wcmp
 
+import android.content.Intent
 import android.os.Bundle
 import android.os.PowerManager
 import androidx.activity.compose.setContent
@@ -36,12 +37,15 @@ class MainActivity : FragmentActivity() {
     private var prompt by mutableStateOf(LockPrompt.WAITING)
     private var authJob: Job? = null
     private var hasAsked = false
+    private var opensActivity by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         secureWindow()
         CameraScreen.add(this) // For the test photo in Settings
         enableEdgeToEdge()
+        // Not again after the phone was turned sideways
+        if (savedInstanceState == null) readRequest(intent)
         setContent {
             val isUnlocked by lock.isUnlocked.collectAsStateWithLifecycle()
             val settings = remember { WcmpRepositoryProvider.getSecurityRepository(this) }
@@ -53,7 +57,9 @@ class MainActivity : FragmentActivity() {
                     WelcomeScreen(onDone = { lifecycleScope.launch { settings.setWelcomeSeen() } })
                 } else if (isUnlocked) {
                     if (hasSeenWelcome == null) return@WcmpThemeFromSettings
-                    savedPlaces.SaveableStateProvider("shell") { WcmpShell() }
+                    savedPlaces.SaveableStateProvider("shell") {
+                        WcmpShell(opensActivity, onOpenedActivity = { opensActivity = false })
+                    }
                 } else {
                     AppLockScreen(
                         appName = stringResource(R.string.app_name),
@@ -65,6 +71,16 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        readRequest(intent)
+    }
+
+    /** Only says what to show once WCMP is unlocked. It never unlocks anything. */
+    private fun readRequest(intent: Intent) {
+        if (intent.getBooleanExtra(EXTRA_OPENS_ACTIVITY, false)) opensActivity = true
     }
 
     override fun onStart() {
@@ -113,5 +129,9 @@ class MainActivity : FragmentActivity() {
 
     private fun forgetPhotosIfLocked() {
         if (!lock.isUnlocked.value) WcmpRepositoryProvider.getPhotoStore(this).forgetOpenPhotos()
+    }
+
+    companion object {
+        const val EXTRA_OPENS_ACTIVITY = "EXTRA_OPENS_ACTIVITY"
     }
 }

@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.view.accessibility.AccessibilityEvent
 import android.view.inputmethod.InputMethodManager
 import androidx.core.content.ContextCompat
+import com.numan.wcmp.feature.applock.AppLockActivity
 
 /** Reports which app is on screen. Reads package names only, never window content. */
 class WcmpAccessibilityService : AccessibilityService() {
@@ -64,7 +65,7 @@ class WcmpAccessibilityService : AccessibilityService() {
 
         // The lock screen sits on top of the protected app, so it must not end that app's session
         return packageName == this.packageName &&
-            className == "com.numan.wcmp.feature.applock.AppLockActivity"
+            className == AppLockActivity::class.java.name
     }
 
     override fun onInterrupt() = Unit

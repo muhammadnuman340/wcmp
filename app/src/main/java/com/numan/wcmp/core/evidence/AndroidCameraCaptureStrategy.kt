@@ -9,6 +9,7 @@ import androidx.camera.core.ImageCaptureException
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
+import com.numan.wcmp.core.problems.Problems
 import com.numan.wcmp.domain.evidence.EvidenceCaptureRequest
 import com.numan.wcmp.domain.evidence.EvidenceCaptureResult
 import com.numan.wcmp.domain.evidence.EvidenceCaptureStrategy
@@ -59,7 +60,7 @@ class AndroidCameraCaptureStrategy(
             file.delete()
             throw e
         } catch (e: Exception) {
-            e.toString()
+            Problems.describe(e)
         }
 
         if (error != null) {

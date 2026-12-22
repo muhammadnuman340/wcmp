@@ -1,5 +1,6 @@
 package com.numan.wcmp.domain.evidence
 
+import com.numan.wcmp.core.problems.Problems
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -35,12 +36,16 @@ class DefaultEvidenceCaptureCoordinator(
         val result = try {
             strategy.capture(request)
         } catch (e: Exception) {
+            Problems.note("Taking a photo", e)
             return@withLock EvidenceCaptureResult.Failure(
                 PhotoProblem.CAMERA_FAILED,
                 e.message ?: "Hardware capture failed"
             )
         }
 
+        if (result is EvidenceCaptureResult.Failure && result.problem == PhotoProblem.CAMERA_FAILED) {
+            Problems.note("Taking a photo", result.reason)
+        }
         if (result is EvidenceCaptureResult.Success) {
             val title = when (request.preferredType) {
                 EvidenceType.FRONT_CAMERA_PHOTO -> "Front Camera Photo"
@@ -59,6 +64,7 @@ class DefaultEvidenceCaptureCoordinator(
                     sessionId = request.sessionId
                 )
             } catch (e: Exception) {
+                Problems.note("Saving a photo", e)
                 return@withLock EvidenceCaptureResult.Failure(
                     PhotoProblem.NOT_SAVED,
                     "Failed to encrypt and store evidence: ${e.message}"

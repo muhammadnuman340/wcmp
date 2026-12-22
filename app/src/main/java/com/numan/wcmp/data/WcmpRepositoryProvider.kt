@@ -2,9 +2,12 @@ package com.numan.wcmp.data
 
 import android.content.Context
 import android.os.SystemClock
+import com.numan.wcmp.core.access.PhoneAccess
 import com.numan.wcmp.core.apps.openableAppName
 import com.numan.wcmp.core.evidence.AndroidCameraCaptureStrategy
 import com.numan.wcmp.core.monitoring.AccessibilityForegroundMonitor
+import com.numan.wcmp.core.notifications.WcmpNotifications
+import com.numan.wcmp.core.problems.Problems
 import com.numan.wcmp.core.security.WcmpLock
 import com.numan.wcmp.core.security.evidence.EncryptedEvidenceStorage
 import com.numan.wcmp.core.security.evidence.PhotoStore
@@ -22,6 +25,8 @@ import com.numan.wcmp.domain.evidence.EvidenceType
 import com.numan.wcmp.domain.protection.AppLockController
 import com.numan.wcmp.domain.protection.DefaultAppLockPolicy
 import com.numan.wcmp.domain.protection.DefaultAppLockPresenter
+import com.numan.wcmp.domain.protection.GapCause
+import com.numan.wcmp.domain.protection.ProtectionLog
 import com.numan.wcmp.domain.security.SecurityEngine
 import com.numan.wcmp.domain.security.SecurityEventProcessor
 import com.numan.wcmp.domain.security.SecuritySessionManager
@@ -30,12 +35,16 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 object WcmpRepositoryProvider {
 
     private val sharedSupervisorScope = CoroutineScope(
-        SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> }
+        SupervisorJob() + Dispatchers.Default +
+            CoroutineExceptionHandler { _, error -> Problems.note("Working in the background", error) }
     )
 
     @Volatile
@@ -109,7 +118,14 @@ object WcmpRepositoryProvider {
                 coroutineScope = sharedSupervisorScope,
                 sessionManager = getSecuritySessionManager(),
                 relockAfterMillis = { relockAfterMillis },
-                onUnlocked = AccessibilityForegroundMonitor::onLockedAppOpened
+                onUnlocked = AccessibilityForegroundMonitor::onLockedAppOpened,
+                onFailedTry = { appName ->
+                    val security = getSecurityRepository(appContext)
+                    if (security.notifiesTries.first()) {
+                        val count = security.countFailedTriesSince(security.activitySeenAt.first())
+                        WcmpNotifications(appContext).showTries(count, appName)
+                    }
+                }
             ).also {
                 appLockController = it
                 val delay = getSecurityRepository(appContext).relockDelay
@@ -150,6 +166,28 @@ object WcmpRepositoryProvider {
                 phoneWatcher = it
             }
         }
+    }
+
+    /** Not kept, because only the application runs it, for as long as WCMP does. */
+    fun newProtectionLog(context: Context): ProtectionLog {
+        val appContext = context.applicationContext
+        val security = getSecurityRepository(appContext)
+        val notifications = WcmpNotifications(appContext)
+        return ProtectionLog(
+            repository = security,
+            isConnected = AccessibilityForegroundMonitor.isConnected,
+            hasLockedApps = getProtectedAppsRepository(appContext).observeProtectedAppsOnly()
+                .map { it.isNotEmpty() }.distinctUntilChanged(),
+            signsOfLife = AccessibilityForegroundMonitor.screenOff,
+            isAccessAllowed = { PhoneAccess.isAccessibilityAllowed(appContext) },
+            onStopped = { cause ->
+                // Nobody needs to be told about what they just did in WCMP
+                if (cause != GapCause.LOCK_OFF && security.notifiesProtection.first()) {
+                    notifications.showProtectionStopped()
+                }
+            },
+            onBack = notifications::hideProtectionStopped
+        )
     }
 
     fun getActivityCleaner(context: Context) = ActivityCleaner(

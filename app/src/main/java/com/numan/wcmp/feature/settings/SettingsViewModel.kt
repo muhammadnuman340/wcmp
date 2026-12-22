@@ -6,9 +6,11 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.numan.wcmp.core.access.PhoneAccess
+import com.numan.wcmp.core.notifications.WcmpNotifications
 import com.numan.wcmp.core.security.evidence.PhotoStore
 import com.numan.wcmp.data.ActivityCleaner
 import com.numan.wcmp.data.WcmpRepositoryProvider
+import com.numan.wcmp.data.local.database.entity.SecurityEventEntity
 import com.numan.wcmp.data.repository.SecurityRepository
 import com.numan.wcmp.domain.evidence.EvidenceCaptureCoordinator
 import com.numan.wcmp.domain.evidence.EvidenceCaptureRequest
@@ -34,8 +36,17 @@ data class SettingsUiState(
     val testPhoto: TestPhoto = TestPhoto.NONE,
     val relockDelay: RelockDelay = RelockDelay.RIGHT_AWAY,
     /** 0 keeps activity until the owner deletes it. */
-    val keepDays: Int = 0
-)
+    val keepDays: Int = 0,
+    val notifiesTries: Boolean = false,
+    val notifiesProtection: Boolean = false,
+    /** Whether Android lets WCMP show notifications. */
+    val canNotify: Boolean = true,
+    /** Errors that WCMP ran into, newest first. */
+    val problems: List<SecurityEventEntity> = emptyList()
+) {
+    /** Switched on, but nothing will be shown. */
+    val isNotifyingBlocked: Boolean get() = (notifiesTries || notifiesProtection) && !canNotify
+}
 
 class SettingsViewModel(
     private val security: SecurityRepository,
@@ -43,10 +54,12 @@ class SettingsViewModel(
     private val capture: EvidenceCaptureCoordinator,
     private val watcher: PhoneWatcher,
     private val cleaner: ActivityCleaner,
+    private val readCanNotify: () -> Boolean,
     private val readCanUseCamera: () -> Boolean
 ) : ViewModel() {
 
     private val canUseCamera = MutableStateFlow(readCanUseCamera())
+    private val canNotify = MutableStateFlow(readCanNotify())
     private val testPhoto = MutableStateFlow(TestPhoto.NONE)
 
     val uiState: StateFlow<SettingsUiState> = combine(
@@ -58,10 +71,25 @@ class SettingsViewModel(
         SettingsUiState(takesPhotos, canUseCamera, ThemeChoice.fromKey(theme), testPhoto)
     }.combine(combine(security.relockDelay, security.keepActivityDays, ::Pair)) { state, (delay, days) ->
         state.copy(relockDelay = delay, keepDays = days)
+    }.combine(
+        combine(security.notifiesTries, security.notifiesProtection, canNotify, ::Triple)
+    ) { state, (tries, protection, canNotify) ->
+        state.copy(notifiesTries = tries, notifiesProtection = protection, canNotify = canNotify)
+    }.combine(security.observeProblems()) { state, problems ->
+        state.copy(problems = problems)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 
     fun refresh() {
         canUseCamera.value = readCanUseCamera()
+        canNotify.value = readCanNotify()
+    }
+
+    fun setNotifiesTries(on: Boolean) {
+        viewModelScope.launch { security.setNotifiesTries(on) }
+    }
+
+    fun setNotifiesProtection(on: Boolean) {
+        viewModelScope.launch { security.setNotifiesProtection(on) }
     }
 
     fun setTakesPhotos(on: Boolean) {
@@ -113,7 +141,8 @@ class SettingsViewModel(
                     WcmpRepositoryProvider.getPhotoStore(app),
                     WcmpRepositoryProvider.getEvidenceCaptureCoordinator(app),
                     WcmpRepositoryProvider.getPhoneWatcher(app),
-                    WcmpRepositoryProvider.getActivityCleaner(app)
+                    WcmpRepositoryProvider.getActivityCleaner(app),
+                    readCanNotify = WcmpNotifications(app)::areAllowed
                 ) { PhoneAccess.canUseCamera(app) }
             }
         }

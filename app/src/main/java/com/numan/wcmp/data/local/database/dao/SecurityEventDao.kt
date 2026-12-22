@@ -34,6 +34,28 @@ interface SecurityEventDao {
     @Query("UPDATE security_events SET evidenceCount = :photoCount, photoProblem = :photoProblem WHERE id = :id")
     suspend fun setPhotoResult(id: String, photoCount: Int, photoProblem: String?): Int
 
+    /** For tries whose photo was still being taken when WCMP was last stopped. */
+    @Query("UPDATE security_events SET photoProblem = 'INTERRUPTED' WHERE photoProblem = 'PENDING' AND timestamp < :startedAt")
+    suspend fun markInterruptedPhotos(startedAt: Long): Int
+
+    @Query("SELECT COUNT(*) FROM security_events WHERE type IN ('AUTHENTICATION_FAILED', 'AUTHENTICATION_CANCELLED') AND timestamp > :time")
+    suspend fun countFailedTriesSince(time: Long): Int
+
+    @Query("SELECT * FROM security_events WHERE type = 'PROTECTION_OFF' AND status = 'OPEN' ORDER BY timestamp DESC LIMIT 1")
+    suspend fun openProtectionGap(): SecurityEventEntity?
+
+    @Query("UPDATE security_events SET status = 'ENDED', duration = :duration WHERE id = :id")
+    suspend fun endProtectionGap(id: String, duration: Long): Int
+
+    @Query("SELECT * FROM security_events WHERE type = 'PROBLEM' ORDER BY timestamp DESC")
+    fun observeProblems(): Flow<List<SecurityEventEntity>>
+
+    @Query("SELECT * FROM security_events WHERE type = 'PROBLEM' ORDER BY timestamp DESC LIMIT 1")
+    suspend fun newestProblem(): SecurityEventEntity?
+
+    @Query("DELETE FROM security_events WHERE type = 'PROBLEM' AND id NOT IN (SELECT id FROM security_events WHERE type = 'PROBLEM' ORDER BY timestamp DESC LIMIT :count)")
+    suspend fun keepNewestProblems(count: Int): Int
+
     @Query("DELETE FROM security_events WHERE id = :id")
     suspend fun deleteEvent(id: String): Int
 

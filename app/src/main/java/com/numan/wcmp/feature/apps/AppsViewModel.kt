@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.numan.wcmp.core.problems.Problems
 import com.numan.wcmp.data.WcmpRepositoryProvider
 import com.numan.wcmp.data.repository.ProtectedAppsRepository
 import com.numan.wcmp.feature.protectedapps.model.ProtectedApp
@@ -51,7 +52,8 @@ class AppsViewModel(
             sync.value = try {
                 repository.refreshInstalledApps()
                 Sync.DONE
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Problems.note("Reading the list of apps", e)
                 Sync.FAILED
             }
         }

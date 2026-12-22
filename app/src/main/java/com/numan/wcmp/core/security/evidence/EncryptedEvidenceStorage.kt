@@ -10,9 +10,6 @@ import com.numan.wcmp.feature.vault.model.VaultEvidenceType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 class EncryptedEvidenceStorage(
     private val filesDir: File,
@@ -68,9 +65,6 @@ class EncryptedEvidenceStorage(
             EvidenceType.AUDIT_LOG_SNAPSHOT -> VaultEvidenceType.EVENT to VaultCategory.EVENTS
         }
 
-        val formattedDate = SimpleDateFormat("MMM dd, HH:mm", Locale.getDefault())
-            .format(Date(record.capturedAtTimestamp))
-
         val sizeLabel = if (record.type == EvidenceType.LOCATION_STAMP) {
             "1 KB"
         } else {
@@ -82,7 +76,7 @@ class EncryptedEvidenceStorage(
             title = title,
             type = vaultType,
             relatedEvent = relatedEventId ?: category,
-            timestamp = formattedDate,
+            timestamp = record.capturedAtTimestamp.toString(),
             size = sizeLabel,
             category = vaultCategory,
             latitude = record.latitude,

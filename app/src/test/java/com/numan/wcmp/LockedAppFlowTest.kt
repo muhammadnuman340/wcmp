@@ -244,6 +244,18 @@ class LockedAppFlowTest {
     }
 
     @Test
+    fun `a notification opens Activity, but only after unlocking`() {
+        val fromNotification = Intent(context, MainActivity::class.java)
+            .putExtra(MainActivity.EXTRA_OPENS_ACTIVITY, true)
+        ActivityScenario.launch<MainActivity>(fromNotification).use { scenario ->
+            waitFor("WCMP is locked")
+            compose.onNodeWithText("Tries").assertDoesNotExist()
+            scenario.onActivity { lock.unlock() }
+            waitFor("Tries")
+        }
+    }
+
+    @Test
     fun `only apps that can be opened are listed`() {
         install("com.example.chat", "Chatter")
         shadowOf(context.packageManager).installPackage(PackageInfo().apply {

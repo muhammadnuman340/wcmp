@@ -48,6 +48,10 @@ import com.numan.wcmp.R
 import com.numan.wcmp.domain.watch.WatchMoment
 import com.numan.wcmp.domain.watch.WatchReport
 import com.numan.wcmp.domain.evidence.PhotoProblem
+import com.numan.wcmp.data.local.database.entity.SecurityEventEntity
+import com.numan.wcmp.domain.protection.GapCause
+import com.numan.wcmp.feature.activity.ProtectionGap
+import com.numan.wcmp.feature.activity.GapScreen
 import com.numan.wcmp.feature.activity.ActivityFilter
 import com.numan.wcmp.feature.activity.ActivityScreen
 import com.numan.wcmp.feature.activity.Attempt
@@ -217,6 +221,36 @@ class ScreenshotTest {
         Tabs(Tab.ACTIVITY) { AttemptScreen(attempts[0].copy(photoId = NO_KEY), {}, {}, {}, {}) }
     }
     @Test fun photo_viewer_no_key() = shoot("photo-viewer-no-key") { PhotoViewer(NO_KEY, {}) }
+    @Test fun activity_gaps() = shoot("activity-gaps") {
+        Tabs(Tab.ACTIVITY) {
+            Activity(
+                listOf(
+                    gap(GapCause.ACCESS_OFF, time(0, 15, 2), null).copy(id = "g1"), attempts[0],
+                    gap(GapCause.FOUND_OFF, time(1, 23, 10), time(0, 7, 5)).copy(id = "g2"), attempts[3],
+                    gap(GapCause.LOCK_OFF, time(1, 12, 0), time(1, 12, 4)).copy(id = "g3")
+                )
+            )
+        }
+    }
+    @Test fun gap_open() = shoot("gap-open") {
+        val entry = gap(GapCause.ACCESS_OFF, time(0, 15, 2), null)
+        Tabs(Tab.ACTIVITY) { GapScreen(entry, entry.gap!!, {}, {}) }
+    }
+    @Test fun gap_found_light() = shoot("gap-found-light", dark = false) {
+        val entry = gap(GapCause.FOUND_OFF, time(1, 23, 10), time(0, 7, 5))
+        Tabs(Tab.ACTIVITY) { GapScreen(entry, entry.gap!!, {}, {}) }
+    }
+    @Test fun gap_large_text() = shoot("gap-large-text", fontScale = 2f) {
+        val entry = gap(GapCause.NOT_RUNNING, time(0, 9, 0), time(0, 9, 40))
+        Tabs(Tab.ACTIVITY) { GapScreen(entry, entry.gap!!, {}, {}) }
+    }
+    @Test
+    @Config(qualifiers = "w360dp-h2200dp-xhdpi")
+    fun settings_whole() = shoot("settings-whole") {
+        Tabs(Tab.SETTINGS) {
+            Settings(SettingsUiState(notifiesTries = true, notifiesProtection = true, canNotify = false, problems = problems))
+        }
+    }
     @Test fun settings() = shoot("settings") { Tabs(Tab.SETTINGS) { Settings() } }
     @Test fun settings_light() = shoot("settings-light", dark = false) { Tabs(Tab.SETTINGS) { Settings() } }
     @Test fun lock() = shoot("lock") { Lock("Messages", LockPrompt.WAITING) }
@@ -330,7 +364,19 @@ class ScreenshotTest {
     ) = ActivityScreen(entries, reports, filter, {}, {}, {}, newSince = time(0, 9, 0))
 
     @Composable
-    private fun Settings() = SettingsScreen(SettingsUiState(), {}, {}, {}, {}, {}, {}, {}, {}, {})
+    private fun Settings(state: SettingsUiState = SettingsUiState()) =
+        SettingsScreen(state, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+
+    private fun gap(cause: GapCause, start: Long, end: Long?) =
+        Attempt("gap", Attempt.Kind.NOT_PROTECTED, null, null, start, null, gap = ProtectionGap(cause, end))
+
+    private val problems = listOf(
+        SecurityEventEntity(
+            id = "1", type = "PROBLEM", severity = "", title = "Taking a photo",
+            description = "CameraUnavailableException: The camera is used by another app", trigger = "",
+            timestamp = time(0, 14, 20), evidenceCount = 0, duration = 0
+        )
+    )
 
     @Composable
     private fun Lock(name: String, prompt: LockPrompt, isTakingPhoto: Boolean = false) =
