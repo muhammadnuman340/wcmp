@@ -85,6 +85,7 @@ object Phone {
             val id = attribute(it.value, "resource-id").substringAfterLast('/')
             // The status and navigation bars are always there
             val isBar = words.isEmpty() || Regex("status_bar|clock|wifi|mobile|battery|notification|back|recent_apps|home").containsMatchIn(id)
+            if ("inputmethod" in it.value) return@mapNotNull null
             if ("systemui" in it.value && isBar || words.isEmpty() && id.isEmpty()) null
             else "${attribute(it.value, "package").substringAfterLast('.')} [$id] ${words.take(90)}"
         }.distinct().take(60).joinToString("\n")
@@ -184,6 +185,8 @@ object Phone {
         while (SystemClock.elapsedRealtime() < end) {
             when {
                 asksForPin() -> enterPin()
+                // It covers the tabs
+                isKeyboardOpen -> back()
                 sees(text("Skip")) -> tap(text("Skip"))
                 // Left open by a test that failed
                 sees(text("No thanks")) -> tap(text("No thanks"))
@@ -196,10 +199,14 @@ object Phone {
         fail("WCMP did not open")
     }
 
+    private val isKeyboardOpen: Boolean get() = "mInputShown=true" in shell("dumpsys input_method")
+
     fun openTab(name: String) {
         openWcmp()
-        tap(text(name))
+        // The tabs are at the bottom. "Settings" is also a title, and an app in the list of apps
+        device.findObjects(text(name)).maxByOrNull { it.visibleBounds.top }?.click() ?: fail("No tab $name")
         device.waitForIdle(1500)
+        SystemClock.sleep(500)
     }
 
     /** Locks the notes app and allows the camera, if that has not been done yet. */
@@ -234,7 +241,13 @@ object Phone {
 
     /** From the PIN back to WCMP's own lock screen. */
     fun closePin() {
-        if (asksForPin(5)) back()
+        asksForPin(5)
+        // The first time may only close the keyboard
+        repeat(3) {
+            if (!asksForPin()) return@repeat
+            back()
+            SystemClock.sleep(700)
+        }
         find(text("Go back"))
     }
 
