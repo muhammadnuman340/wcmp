@@ -20,7 +20,7 @@ import com.numan.wcmp.data.local.database.entity.WatchMomentEntity
         WatchEntity::class,
         WatchMomentEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class WcmpDatabase : RoomDatabase() {

@@ -1,6 +1,7 @@
 package com.numan.wcmp.feature.activity
 
 import com.numan.wcmp.data.local.database.entity.SecurityEventEntity
+import com.numan.wcmp.domain.evidence.PhotoProblem
 import com.numan.wcmp.feature.vault.model.VaultCategory
 import com.numan.wcmp.feature.vault.model.VaultEvidence
 import com.numan.wcmp.feature.vault.model.VaultEvidenceType
@@ -32,6 +33,17 @@ class AttemptTest {
         assertEquals(Attempt.Kind.FAILED, attempts[0].kind)
         assertEquals("Messages", attempts[0].appName)
         assertEquals("p1", attempts[0].photoId)
+    }
+
+    @Test
+    fun `a try without a photo says why, if WCMP knows`() {
+        val missed = event("e1", "AUTHENTICATION_CANCELLED", 10).copy(photoProblem = "SCREEN_GONE")
+        val older = event("e2", "AUTHENTICATION_CANCELLED", 5)
+        val fromNewerVersion = event("e3", "AUTHENTICATION_CANCELLED", 1).copy(photoProblem = "SOMETHING_NEW")
+        assertEquals(
+            listOf(PhotoProblem.SCREEN_GONE, null, null),
+            buildAttempts(listOf(missed, older, fromNewerVersion), emptyList()).map { it.photoProblem }
+        )
     }
 
     @Test

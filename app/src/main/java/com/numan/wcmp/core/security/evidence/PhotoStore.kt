@@ -38,6 +38,8 @@ class PhotoStore(
                 ?: return@withContext PhotoResult.Unreadable
             cache.put(key, bitmap)
             PhotoResult.Ready(bitmap.asImageBitmap())
+        } catch (_: KeyUnavailableException) {
+            PhotoResult.KeyUnavailable
         } catch (_: Exception) {
             PhotoResult.Unreadable
         }

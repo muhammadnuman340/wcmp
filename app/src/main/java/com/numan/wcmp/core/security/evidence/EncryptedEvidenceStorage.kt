@@ -44,12 +44,11 @@ class EncryptedEvidenceStorage(
                     EvidenceCrypto.encryptFile(
                         keyManager = keyManager,
                         plaintextFile = plaintextFile,
-                        encryptedFile = encryptedFile,
-                        version = EvidenceEncryptionVersion.V1
+                        encryptedFile = encryptedFile
                     )
 
                     isEncrypted = true
-                    encryptionVersion = EvidenceEncryptionVersion.V1
+                    encryptionVersion = EvidenceEncryptionVersion.V2
                     actualSizeBytes = encryptedFile.length()
                 } catch (e: Exception) {
                     EvidenceCrypto.secureDelete(plaintextFile)

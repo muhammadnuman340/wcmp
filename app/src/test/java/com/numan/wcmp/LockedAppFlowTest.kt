@@ -28,12 +28,18 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
+import com.numan.wcmp.core.evidence.CameraScreen
 import com.numan.wcmp.core.monitoring.AccessibilityForegroundMonitor
 import com.numan.wcmp.data.WcmpRepositoryProvider
 import com.numan.wcmp.data.local.apps.DefaultInstalledAppDataSource
 import com.numan.wcmp.data.local.database.entity.SecurityEventEntity
+import com.numan.wcmp.domain.evidence.EvidenceCaptureCoordinator
+import com.numan.wcmp.domain.evidence.EvidenceCaptureRequest
+import com.numan.wcmp.domain.evidence.EvidenceCaptureResult
 import com.numan.wcmp.feature.applock.AppLockActivity
 import com.numan.wcmp.feature.watch.WatchTileService
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -50,6 +56,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.util.ReflectionHelpers
 
 /** Opens the real activities. */
 @RunWith(RobolectricTestRunner::class)
@@ -332,15 +339,107 @@ class LockedAppFlowTest {
 
     @Test
     fun `going back from the lock screen goes home, not into the app`() {
+        lateinit var screen: AppLockActivity
         ActivityScenario.launch<AppLockActivity>(lockIntent("com.chat", "Messages")).use { scenario ->
             waitFor("Messages is locked")
             scenario.onActivity { activity ->
+                screen = activity
                 activity.onBackPressedDispatcher.onBackPressed()
-                val next = lastStarted(activity)!!
-                assertEquals(Intent.ACTION_MAIN, next.action)
-                assertTrue(next.hasCategory(Intent.CATEGORY_HOME))
-                assertTrue(activity.isFinishing)
             }
+            waitOffScreen { screen.isFinishing }
+            val next = lastStarted(screen)!!
+            assertEquals(Intent.ACTION_MAIN, next.action)
+            assertTrue(next.hasCategory(Intent.CATEGORY_HOME))
+        }
+    }
+
+    /** Android refuses the camera once no screen of WCMP is showing. */
+    @Test
+    fun `the lock screen stays until the camera is done with someone who gives up`() {
+        val screenWasThere = mutableListOf<Boolean>()
+        var screen: AppLockActivity? = null
+        withCamera({
+            delay(400)
+            screenWasThere += screen?.isFinishing == false
+            EvidenceCaptureResult.RejectedByPolicy
+        }) {
+            ActivityScenario.launch<AppLockActivity>(lockIntent("com.chat", "Messages")).use { scenario ->
+                waitFor("Messages is locked")
+                scenario.onActivity {
+                    screen = it
+                    it.onBackPressedDispatcher.onBackPressed()
+                }
+                waitOffScreen { screenWasThere.isNotEmpty() && screen!!.isFinishing }
+                assertEquals(listOf(true), screenWasThere)
+                assertTrue(lastStarted(screen!!)!!.hasCategory(Intent.CATEGORY_HOME))
+            }
+        }
+    }
+
+    @Test
+    fun `the lock screen says so while it takes a photo`() {
+        val photoIsDone = CompletableDeferred<Unit>()
+        withCamera({
+            CameraScreen.whileTakingPhoto { photoIsDone.await() }
+            EvidenceCaptureResult.RejectedByPolicy
+        }) {
+            ActivityScenario.launch<AppLockActivity>(lockIntent("com.chat", "Messages")).use { scenario ->
+                waitFor("Messages is locked")
+                scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+                waitFor("Taking a photo")
+                waitFor("Going back")
+                compose.onNodeWithText("Unlock").assertDoesNotExist()
+                photoIsDone.complete(Unit)
+            }
+        }
+    }
+
+    @Test
+    fun `someone who left during the photo is not pulled back, and the app stays covered`() {
+        val photoIsDone = CompletableDeferred<Unit>()
+        var isSaved = false
+        withCamera({
+            photoIsDone.await()
+            isSaved = true
+            EvidenceCaptureResult.RejectedByPolicy
+        }) {
+            ActivityScenario.launch<AppLockActivity>(lockIntent("com.chat", "Messages")).use { scenario ->
+                waitFor("Messages is locked")
+                lateinit var screen: AppLockActivity
+                scenario.onActivity {
+                    screen = it
+                    it.onBackPressedDispatcher.onBackPressed()
+                }
+                scenario.moveToState(Lifecycle.State.CREATED)
+                photoIsDone.complete(Unit)
+                waitOffScreen { isSaved }
+                repeat(20) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    Thread.sleep(10)
+                }
+                assertFalse(screen.isFinishing)
+                assertNotEquals(true, lastStarted(screen)?.hasCategory(Intent.CATEGORY_HOME))
+
+                scenario.moveToState(Lifecycle.State.RESUMED)
+                waitFor("Messages is locked")
+            }
+        }
+    }
+
+    /** Runs [test] with [take] in place of the camera. */
+    private fun withCamera(take: suspend () -> EvidenceCaptureResult, test: () -> Unit) {
+        val camera = object : EvidenceCaptureCoordinator {
+            override suspend fun requestCapture(request: EvidenceCaptureRequest) = take()
+        }
+        fun use(camera: EvidenceCaptureCoordinator?) {
+            ReflectionHelpers.setField(WcmpRepositoryProvider, "evidenceCaptureCoordinator", camera)
+            ReflectionHelpers.setField(WcmpRepositoryProvider, "appLockController", null)
+        }
+        use(camera)
+        try {
+            test()
+        } finally {
+            use(null)
         }
     }
 

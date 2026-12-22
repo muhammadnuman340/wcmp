@@ -31,6 +31,9 @@ interface SecurityEventDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertEvents(events: List<SecurityEventEntity>): List<Long>
 
+    @Query("UPDATE security_events SET evidenceCount = :photoCount, photoProblem = :photoProblem WHERE id = :id")
+    suspend fun setPhotoResult(id: String, photoCount: Int, photoProblem: String?): Int
+
     @Query("DELETE FROM security_events WHERE id = :id")
     suspend fun deleteEvent(id: String): Int
 

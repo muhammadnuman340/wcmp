@@ -16,7 +16,7 @@ class EvidenceCaptureCoordinatorTest {
             return if (success) {
                 EvidenceCaptureResult.Success(EvidenceRecord("test_id", request.preferredType, "file://test", 0L))
             } else {
-                EvidenceCaptureResult.Failure("Test Failure")
+                EvidenceCaptureResult.Failure(PhotoProblem.CAMERA_FAILED, "Test Failure")
             }
         }
     }

@@ -24,6 +24,7 @@ class DefaultEvidenceCaptureCoordinator(
 
         val strategy = strategies[request.preferredType]
             ?: return@withLock EvidenceCaptureResult.Failure(
+                PhotoProblem.CAMERA_FAILED,
                 "Unsupported evidence type: ${request.preferredType}"
             )
 
@@ -35,6 +36,7 @@ class DefaultEvidenceCaptureCoordinator(
             strategy.capture(request)
         } catch (e: Exception) {
             return@withLock EvidenceCaptureResult.Failure(
+                PhotoProblem.CAMERA_FAILED,
                 e.message ?: "Hardware capture failed"
             )
         }
@@ -58,6 +60,7 @@ class DefaultEvidenceCaptureCoordinator(
                 )
             } catch (e: Exception) {
                 return@withLock EvidenceCaptureResult.Failure(
+                    PhotoProblem.NOT_SAVED,
                     "Failed to encrypt and store evidence: ${e.message}"
                 )
             }

@@ -10,6 +10,7 @@ import com.numan.wcmp.domain.evidence.EvidenceType
 import com.numan.wcmp.domain.security.ForegroundApp
 import com.numan.wcmp.domain.security.SecuritySessionManager
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -87,133 +88,89 @@ class AppLockController(
         _state.value = AppLockState.WAITING_FOR_PROTECTED_APP
     }
 
-    fun onAuthenticationCompleted(packageName: String, result: AuthenticationResult) {
+    /**
+     * Records how a try ended. The try is saved first, with the time it happened, and its photo is
+     * added after. That way it is on record even if the camera fails or Android stops WCMP.
+     *
+     * @return finishes when everything is saved. The camera needs the lock screen to stay until then.
+     */
+    fun onAuthenticationCompleted(packageName: String, result: AuthenticationResult): Job {
+        val time = System.currentTimeMillis()
         if (result == AuthenticationResult.SUCCESS) {
             // Set before the lock screen closes. Otherwise the app coming back would be locked again.
             unlockedUntil[packageName] = WHILE_OPEN
             _state.value = AppLockState.UNLOCKED
             onUnlocked(packageName)
         }
-        coroutineScope.launch {
-            val sessionId = sessionManager?.currentSession?.value?.sessionId
+        return coroutineScope.launch {
             when (result) {
-                AuthenticationResult.SUCCESS -> {
-                    val event = SecurityEventEntity(
-                        id = UUID.randomUUID().toString(),
-                        sessionId = sessionId,
-                        type = "AUTHENTICATION_SUCCESS",
-                        severity = "INFO",
-                        title = "App Unlocked",
-                        description = "Authentication successful for $packageName",
-                        trigger = "Biometric / Device Credential",
-                        packageName = packageName,
-                        applicationLabel = appLabels[packageName],
-                        timestamp = System.currentTimeMillis(),
-                        evidenceCount = 0,
-                        duration = 0L,
-                        status = "SUCCESS"
-                    )
-                    securityRepository.insertSecurityEvent(event)
-                    sessionManager?.recordEvent()
-                }
-                AuthenticationResult.FAILED -> {
-                    _state.value = AppLockState.DENIED
-                    val eventId = UUID.randomUUID().toString()
-                    var capturedCount = 0
-                    val captureTypes = listOf(
-                        EvidenceType.FRONT_CAMERA_PHOTO
-                    )
-                    for (type in captureTypes) {
-                        val captureResult = evidenceCoordinator.requestCapture(
-                            EvidenceCaptureRequest(
-                                trigger = EvidenceTrigger.AUTHENTICATION_FAILED,
-                                preferredType = type,
-                                relatedEventId = eventId,
-                                sessionId = sessionId
-                            )
-                        )
-                        if (captureResult is EvidenceCaptureResult.Success) {
-                            capturedCount++
-                            sessionManager?.recordEvidence()
-                        }
-                    }
-                    val event = SecurityEventEntity(
-                        id = eventId,
-                        sessionId = sessionId,
-                        type = "AUTHENTICATION_FAILED",
-                        severity = "HIGH",
-                        title = "Authentication Failed",
-                        description = "Failed to unlock $packageName",
-                        trigger = "Biometric / Device Credential",
-                        packageName = packageName,
-                        applicationLabel = appLabels[packageName],
-                        timestamp = System.currentTimeMillis(),
-                        evidenceCount = capturedCount,
-                        duration = 0L,
-                        status = "FAILED"
-                    )
-                    securityRepository.insertSecurityEvent(event)
-                    sessionManager?.recordEvent()
-                }
-                AuthenticationResult.CANCELLED -> {
-                    _state.value = AppLockState.DENIED
-                    val eventId = UUID.randomUUID().toString()
-                    val captureResult = evidenceCoordinator.requestCapture(
-                        EvidenceCaptureRequest(
-                            trigger = EvidenceTrigger.AUTHENTICATION_CANCELLED,
-                            preferredType = EvidenceType.FRONT_CAMERA_PHOTO,
-                            relatedEventId = eventId,
-                            sessionId = sessionId
-                        )
-                    )
-                    val capturedCount = if (captureResult is EvidenceCaptureResult.Success) {
-                        sessionManager?.recordEvidence()
-                        1
-                    } else {
-                        0
-                    }
-                    val event = SecurityEventEntity(
-                        id = eventId,
-                        sessionId = sessionId,
-                        type = "AUTHENTICATION_CANCELLED",
-                        severity = "MEDIUM",
-                        title = "Authentication Cancelled",
-                        description = "User cancelled unlock for $packageName",
-                        trigger = "Biometric / Device Credential",
-                        packageName = packageName,
-                        applicationLabel = appLabels[packageName],
-                        timestamp = System.currentTimeMillis(),
-                        evidenceCount = capturedCount,
-                        duration = 0L,
-                        status = "CANCELLED"
-                    )
-                    securityRepository.insertSecurityEvent(event)
-                    sessionManager?.recordEvent()
-                }
-                AuthenticationResult.UNAVAILABLE,
-                AuthenticationResult.ERROR -> {
-                    _state.value = AppLockState.ERROR
-                    val event = SecurityEventEntity(
-                        id = UUID.randomUUID().toString(),
-                        sessionId = sessionId,
-                        type = "AUTHENTICATION_ERROR",
-                        severity = "MEDIUM",
-                        title = "Authentication Error",
-                        description = "Authentication error ($result) for $packageName",
-                        trigger = "Biometric / Device Credential",
-                        packageName = packageName,
-                        applicationLabel = appLabels[packageName],
-                        timestamp = System.currentTimeMillis(),
-                        evidenceCount = 0,
-                        duration = 0L,
-                        status = result.name
-                    )
-                    securityRepository.insertSecurityEvent(event)
-                    sessionManager?.recordEvent()
-                }
+                AuthenticationResult.SUCCESS -> Unit
+                AuthenticationResult.FAILED, AuthenticationResult.CANCELLED -> _state.value = AppLockState.DENIED
+                AuthenticationResult.UNAVAILABLE, AuthenticationResult.ERROR -> _state.value = AppLockState.ERROR
             }
+            val entry = entryFor(packageName, result, time, sessionManager?.currentSession?.value?.sessionId)
+            // If the entry can't be saved, the photo is still worth having
+            val saving = runCatching { securityRepository.insertSecurityEvent(entry) }
+            sessionManager?.recordEvent()
+
+            when (result) {
+                AuthenticationResult.FAILED -> addPhoto(entry, EvidenceTrigger.AUTHENTICATION_FAILED)
+                AuthenticationResult.CANCELLED -> addPhoto(entry, EvidenceTrigger.AUTHENTICATION_CANCELLED)
+                else -> Unit
+            }
+            saving.getOrThrow()
         }
     }
+
+    private suspend fun addPhoto(entry: SecurityEventEntity, trigger: EvidenceTrigger) {
+        val result = evidenceCoordinator.requestCapture(
+            EvidenceCaptureRequest(
+                trigger = trigger,
+                preferredType = EvidenceType.FRONT_CAMERA_PHOTO,
+                relatedEventId = entry.id,
+                sessionId = entry.sessionId
+            )
+        )
+        if (result is EvidenceCaptureResult.Success) sessionManager?.recordEvidence()
+        securityRepository.setPhotoResult(entry.id, result.photoProblem())
+    }
+
+    private fun entryFor(packageName: String, result: AuthenticationResult, time: Long, sessionId: String?) =
+        SecurityEventEntity(
+            id = UUID.randomUUID().toString(),
+            sessionId = sessionId,
+            type = when (result) {
+                AuthenticationResult.SUCCESS -> "AUTHENTICATION_SUCCESS"
+                AuthenticationResult.FAILED -> "AUTHENTICATION_FAILED"
+                AuthenticationResult.CANCELLED -> "AUTHENTICATION_CANCELLED"
+                AuthenticationResult.UNAVAILABLE, AuthenticationResult.ERROR -> "AUTHENTICATION_ERROR"
+            },
+            severity = when (result) {
+                AuthenticationResult.SUCCESS -> "INFO"
+                AuthenticationResult.FAILED -> "HIGH"
+                else -> "MEDIUM"
+            },
+            title = when (result) {
+                AuthenticationResult.SUCCESS -> "App Unlocked"
+                AuthenticationResult.FAILED -> "Authentication Failed"
+                AuthenticationResult.CANCELLED -> "Authentication Cancelled"
+                AuthenticationResult.UNAVAILABLE, AuthenticationResult.ERROR -> "Authentication Error"
+            },
+            description = when (result) {
+                AuthenticationResult.SUCCESS -> "Authentication successful for $packageName"
+                AuthenticationResult.FAILED -> "Failed to unlock $packageName"
+                AuthenticationResult.CANCELLED -> "User cancelled unlock for $packageName"
+                AuthenticationResult.UNAVAILABLE, AuthenticationResult.ERROR ->
+                    "Authentication error ($result) for $packageName"
+            },
+            trigger = "Biometric / Device Credential",
+            packageName = packageName,
+            applicationLabel = appLabels[packageName],
+            timestamp = time,
+            evidenceCount = 0,
+            duration = 0L,
+            status = result.name
+        )
 
     private companion object {
         const val WHILE_OPEN = Long.MAX_VALUE

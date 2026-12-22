@@ -37,6 +37,7 @@ import com.numan.wcmp.ui.art.Wordmark
 import com.numan.wcmp.ui.components.AppIcon
 import com.numan.wcmp.ui.components.FilledButton
 import com.numan.wcmp.ui.components.LineButton
+import com.numan.wcmp.ui.components.RowIcon
 import com.numan.wcmp.ui.theme.Ground
 import com.numan.wcmp.ui.theme.balanced
 
@@ -51,7 +52,10 @@ enum class LockPrompt {
     PROBLEM,
 
     /** The phone has no PIN, pattern, fingerprint or face to check against. */
-    NO_SCREEN_LOCK
+    NO_SCREEN_LOCK,
+
+    /** Someone gave up. The screen stays a moment longer for the camera, and then goes away by itself. */
+    LEAVING
 }
 
 /** Covers a locked app, and WCMP itself, until the owner has unlocked it. */
@@ -64,7 +68,8 @@ fun AppLockScreen(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     /** The app behind this screen. Null when WCMP itself is locked. */
-    packageName: String? = null
+    packageName: String? = null,
+    isTakingPhoto: Boolean = false
 ) {
     val isWcmp = packageName == null
     Backdrop(modifier, showHorizon = isWcmp) {
@@ -97,7 +102,7 @@ fun AppLockScreen(
                             .padding(vertical = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(20.dp)
                     ) {
-                        Words(appName, prompt)
+                        Words(appName, prompt, isTakingPhoto)
                         Actions(prompt, onUnlock, onLeave, onOpenSettings)
                     }
                 }
@@ -118,7 +123,7 @@ fun AppLockScreen(
                     ) {
                         Picture(packageName, shieldWidth)
                         if (isWcmp) Name()
-                        Words(appName, prompt)
+                        Words(appName, prompt, isTakingPhoto)
                     }
                     Box(Modifier.padding(top = 28.dp)) { Actions(prompt, onUnlock, onLeave, onOpenSettings) }
                 }
@@ -168,7 +173,7 @@ private fun Name() {
 }
 
 @Composable
-private fun Words(appName: String, prompt: LockPrompt) {
+private fun Words(appName: String, prompt: LockPrompt, isTakingPhoto: Boolean) {
     Column(
         Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -188,6 +193,7 @@ private fun Words(appName: String, prompt: LockPrompt) {
                     LockPrompt.NO_MATCH -> R.string.lock_no_match
                     LockPrompt.PROBLEM -> R.string.lock_problem
                     LockPrompt.NO_SCREEN_LOCK -> R.string.lock_no_screen_lock
+                    LockPrompt.LEAVING -> R.string.lock_leaving
                 }
             ),
             style = MaterialTheme.typography.bodyLarge.balanced,
@@ -196,11 +202,25 @@ private fun Words(appName: String, prompt: LockPrompt) {
             textAlign = TextAlign.Center,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }
         )
+        if (isTakingPhoto) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                RowIcon(R.drawable.ic_camera, tint = MaterialTheme.colorScheme.primary)
+                Text(
+                    stringResource(R.string.lock_taking_photo),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
     }
 }
 
 @Composable
 private fun Actions(prompt: LockPrompt, onUnlock: () -> Unit, onLeave: () -> Unit, onOpenSettings: () -> Unit) {
+    if (prompt == LockPrompt.LEAVING) return
     val needsScreenLock = prompt == LockPrompt.NO_SCREEN_LOCK
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         FilledButton(

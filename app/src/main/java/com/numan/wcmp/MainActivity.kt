@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withResumed
 import com.numan.wcmp.core.access.PhoneAccess
+import com.numan.wcmp.core.evidence.CameraScreen
 import com.numan.wcmp.core.security.AndroidWcmpAuthenticator
 import com.numan.wcmp.core.security.DeviceAuth
 import com.numan.wcmp.core.security.secureWindow
@@ -39,6 +40,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         secureWindow()
+        CameraScreen.add(this) // For the test photo in Settings
         enableEdgeToEdge()
         setContent {
             val isUnlocked by lock.isUnlocked.collectAsStateWithLifecycle()

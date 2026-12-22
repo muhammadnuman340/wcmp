@@ -51,6 +51,10 @@ class DatabaseUpgradeTest {
             assertTrue(database.protectedAppDao().observeAppByPackageNameSync("com.chat")!!.isProtected)
             assertEquals(listOf("e1"), database.securityEventDao().observeAllEvents().first().map { it.id })
 
+            val events = database.securityEventDao()
+            assertEquals(1, events.setPhotoResult("e1", 0, "SCREEN_GONE"))
+            assertEquals("SCREEN_GONE", events.observeEventById("e1").first()!!.photoProblem)
+
             val watches = database.watchDao()
             val id = watches.insert(WatchEntity(startedAt = 1))
             watches.insert(WatchMomentEntity(watchId = id, kind = "APP", startedAt = 2))

@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.numan.wcmp.R
@@ -24,9 +25,18 @@ sealed interface PhotoResult {
     data object Loading : PhotoResult
     data class Ready(val image: ImageBitmap) : PhotoResult
 
-    /** The file is gone, was changed, or its key no longer exists. */
+    /** The file is gone or was changed. */
     data object Unreadable : PhotoResult
+
+    /** The photo is still saved, but the phone doesn't give WCMP the key for it. */
+    data object KeyUnavailable : PhotoResult
 }
+
+/** What to say in place of a photo that can't be shown. */
+@Composable
+fun PhotoResult.problem(): String = stringResource(
+    if (this == PhotoResult.KeyUnavailable) R.string.photo_no_key else R.string.photo_unreadable
+)
 
 /** Where screens get pictures from. Tests swap in their own. */
 interface ImageSource {
@@ -85,7 +95,7 @@ fun PhotoThumbnail(photoId: String, modifier: Modifier = Modifier, size: Dp = 56
                 .clip(MaterialTheme.shapes.medium)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         )
-        PhotoResult.Unreadable -> IconTile(R.drawable.ic_image_off, modifier, size)
+        PhotoResult.Unreadable, PhotoResult.KeyUnavailable -> IconTile(R.drawable.ic_image_off, modifier, size)
     }
 }
 
@@ -101,7 +111,7 @@ fun GridPhoto(photoId: String, modifier: Modifier = Modifier) {
                 modifier = Modifier.fillMaxSize()
             )
             PhotoResult.Loading -> Unit
-            PhotoResult.Unreadable -> RowIcon(R.drawable.ic_image_off)
+            PhotoResult.Unreadable, PhotoResult.KeyUnavailable -> RowIcon(R.drawable.ic_image_off)
         }
     }
 }

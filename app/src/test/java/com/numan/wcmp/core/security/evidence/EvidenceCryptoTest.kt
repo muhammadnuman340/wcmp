@@ -16,23 +16,10 @@ class EvidenceCryptoTest {
     private lateinit var tempDir: File
     private lateinit var keyManager: EvidenceKeyManager
 
-    class FakeEvidenceKeyManager : EvidenceKeyManager {
-        private var key: javax.crypto.SecretKey? = null
-        override fun getOrCreateKey(): javax.crypto.SecretKey {
-            if (key == null) {
-                val keyGenerator = javax.crypto.KeyGenerator.getInstance("AES")
-                keyGenerator.init(256)
-                key = keyGenerator.generateKey()
-            }
-            return key!!
-        }
-        override fun getExistingKey(): javax.crypto.SecretKey? = key
-    }
-
     @Before
     fun setup() {
         tempDir = Files.createTempDirectory("evidence_crypto_test").toFile()
-        keyManager = FakeEvidenceKeyManager()
+        keyManager = OneKey()
     }
 
     @After

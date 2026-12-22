@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.toSize
 import androidx.core.view.WindowCompat
 import com.numan.wcmp.R
 import com.numan.wcmp.ui.components.PhotoResult
+import com.numan.wcmp.ui.components.problem
 import com.numan.wcmp.ui.components.rememberPhoto
 
 /** How far a photo is zoomed in, and where it has been dragged to from the middle of the screen. */
@@ -132,8 +133,8 @@ fun PhotoViewer(photoId: String, onClose: () -> Unit, modifier: Modifier = Modif
                         }
                 )
             }
-            photo == PhotoResult.Unreadable -> Text(
-                stringResource(R.string.photo_unreadable),
+            photo != PhotoResult.Loading -> Text(
+                photo.problem(),
                 style = MaterialTheme.typography.bodyLarge,
                 color = Color.White,
                 textAlign = TextAlign.Center,

@@ -47,6 +47,8 @@
     <string name="lock_no_match">That didn\'t match. Try again.</string>
     <string name="lock_problem">Your phone couldn\'t run the check. Try again in a moment.</string>
     <string name="lock_no_screen_lock">This phone has no PIN or fingerprint yet. Set one in Android settings, then come back.</string>
+    <string name="lock_leaving">Going back</string>
+    <string name="lock_taking_photo">Taking a photo</string>
     <string name="unlock_app">Unlock %1$s</string>
     <string name="unlock_subtitle">Confirm that it\'s you</string>
 
@@ -181,7 +183,12 @@
     <string name="attempt_unlocked">Unlocked %1$s</string>
     <string name="attempt_not_checked">Couldn\'t check who opened %1$s</string>
     <string name="attempt_test_photo">Test photo</string>
-    <string name="attempt_no_photo">No photo was taken. To get one next time, check that photos are switched on in Settings.</string>
+    <string name="no_photo">There\'s no photo for this try.</string>
+    <string name="no_photo_switched_off">No photo, because photos were switched off. You can turn them on in Settings.</string>
+    <string name="no_photo_not_allowed">No photo, because WCMP wasn\'t allowed to use the camera. You can allow it in Settings.</string>
+    <string name="no_photo_screen_gone">No photo. The lock screen closed before the camera could take one.</string>
+    <string name="no_photo_camera_failed">No photo, because the camera didn\'t work. Another app may have been using it.</string>
+    <string name="no_photo_not_saved">A photo was taken, but it couldn\'t be encrypted, so WCMP deleted it.</string>
     <string name="detail_app">App</string>
     <string name="detail_when">When</string>
     <string name="detail_photo">Photo</string>
@@ -196,6 +203,7 @@
     <string name="photo_saved">Saved in Pictures, in the WCMP folder</string>
     <string name="photo_not_saved">The photo couldn\'t be saved</string>
     <string name="photo_unreadable">This photo can\'t be opened. Its file is missing or was changed.</string>
+    <string name="photo_no_key">Your phone isn\'t giving WCMP the key to this photo. The photo is still saved. Restart your phone, then open it again.</string>
     <string name="delete_one_title">Delete this entry?</string>
     <string name="delete_one_with_photo">The entry and its photo will be gone for good.</string>
     <string name="delete_one_body">The entry will be gone for good.</string>
@@ -211,7 +219,7 @@
     <string name="settings_tile_body">Start Watch my phone with one tap</string>
     <string name="settings_photos">Photos</string>
     <string name="settings_take_photos">Photo after a failed unlock</string>
-    <string name="settings_take_photos_body">Also when someone leaves without unlocking</string>
+    <string name="settings_take_photos_body">Also when someone goes back without unlocking. Someone who leaves very quickly can be missed.</string>
     <string name="settings_test_photo">Take a test photo</string>
     <string name="settings_test_photo_body">Checks that the front camera works</string>
     <string name="settings_test_photo_taking">Taking the photo</string>

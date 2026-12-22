@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.numan.wcmp.R
+import com.numan.wcmp.domain.evidence.PhotoProblem
 import com.numan.wcmp.ui.components.AppIcon
 import com.numan.wcmp.ui.components.CardEdge
 import com.numan.wcmp.ui.components.CardGroup
@@ -43,6 +44,7 @@ import com.numan.wcmp.ui.components.FullPhoto
 import com.numan.wcmp.ui.components.IconTile
 import com.numan.wcmp.ui.components.LineButton
 import com.numan.wcmp.ui.components.PhotoResult
+import com.numan.wcmp.ui.components.problem
 import com.numan.wcmp.ui.components.RowDivider
 import com.numan.wcmp.ui.components.ScreenEdge
 import com.numan.wcmp.ui.components.rememberPhoto
@@ -80,7 +82,7 @@ fun AttemptScreen(
             Photo(attempt.photoId, onOpenPhoto, Modifier.padding(horizontal = ScreenEdge, vertical = 14.dp))
         } else if (attempt.isSuspicious) {
             Text(
-                text = stringResource(R.string.attempt_no_photo),
+                text = stringResource(attempt.photoProblem.explanation()),
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.padding(horizontal = ScreenEdge, vertical = 20.dp)
             )
@@ -154,6 +156,15 @@ fun AttemptScreen(
     }
 }
 
+private fun PhotoProblem?.explanation(): Int = when (this) {
+    PhotoProblem.SWITCHED_OFF -> R.string.no_photo_switched_off
+    PhotoProblem.NOT_ALLOWED -> R.string.no_photo_not_allowed
+    PhotoProblem.SCREEN_GONE -> R.string.no_photo_screen_gone
+    PhotoProblem.CAMERA_FAILED -> R.string.no_photo_camera_failed
+    PhotoProblem.NOT_SAVED -> R.string.no_photo_not_saved
+    null -> R.string.no_photo
+}
+
 @Composable
 private fun Detail(label: String, value: String, icon: @Composable () -> Unit) {
     Row(
@@ -201,8 +212,8 @@ private fun Photo(photoId: String, onOpen: () -> Unit, modifier: Modifier) {
         when (val result = photo) {
             is PhotoResult.Ready -> FullPhoto(result.image, stringResource(R.string.photo_description))
             PhotoResult.Loading -> CircularProgressIndicator()
-            PhotoResult.Unreadable -> Text(
-                text = stringResource(R.string.photo_unreadable),
+            PhotoResult.Unreadable, PhotoResult.KeyUnavailable -> Text(
+                text = result.problem(),
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(24.dp)

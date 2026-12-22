@@ -13,8 +13,8 @@ Drafts that match the code on this branch. Read them before submitting.
 
 ## Foreground service declaration
 
-- Type: camera only.
-- Use: takes one front camera photo when unlocking a protected app fails or is cancelled, or when the user asks. A notification is shown while it runs.
+- Not needed. WCMP has no foreground service of its own. The front camera photo is taken by the lock screen, or by Settings for a test photo, only while that screen is showing. The screen says "Taking a photo" while it happens.
+- If Play Console still asks about `FOREGROUND_SERVICE`: that permission comes from the WorkManager library. WCMP starts no service of any type with it.
 
 ## Data safety
 

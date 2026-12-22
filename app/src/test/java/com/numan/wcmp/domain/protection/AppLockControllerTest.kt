@@ -1,21 +1,32 @@
 package com.numan.wcmp.domain.protection
 
 import com.numan.wcmp.data.repository.SecurityRepository
+import com.numan.wcmp.data.local.database.entity.SecurityEventEntity
 import com.numan.wcmp.domain.evidence.EvidenceCaptureCoordinator
+import com.numan.wcmp.domain.evidence.EvidenceCaptureRequest
+import com.numan.wcmp.domain.evidence.EvidenceCaptureResult
 import com.numan.wcmp.domain.evidence.DefaultEvidenceCaptureCoordinator
 import com.numan.wcmp.domain.evidence.EvidencePolicy
 import com.numan.wcmp.domain.evidence.EvidenceRecord
 import com.numan.wcmp.domain.evidence.EvidenceStorage
+import com.numan.wcmp.domain.evidence.EvidenceType
+import com.numan.wcmp.domain.evidence.PhotoProblem
 import com.numan.wcmp.domain.security.ForegroundApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.stub
+import org.mockito.kotlin.verifyBlocking
 
 class AppLockControllerTest {
 
@@ -138,5 +149,72 @@ class AppLockControllerTest {
         controller.onProtectedAppAccessed(ForegroundApp("com.app.b"))
         assertEquals(AppLockState.LOCK_REQUIRED, controller.state.value)
         assertEquals("com.app.b", presenter.lastPresentedPackage)
+    }
+
+    private val saved = mutableListOf<SecurityEventEntity>()
+
+    private fun controllerWith(camera: EvidenceCaptureCoordinator) = AppLockController(
+        policy = DefaultAppLockPolicy(),
+        securityRepository = mockSecurityRepository.also { repository ->
+            repository.stub {
+                onBlocking { insertSecurityEvent(any()) } doAnswer { saved += it.getArgument<SecurityEventEntity>(0) }
+            }
+        },
+        presenter = presenter,
+        evidenceCoordinator = camera,
+        coroutineScope = CoroutineScope(Dispatchers.Unconfined)
+    )
+
+    @Test
+    fun `a try is on record even if WCMP is stopped while taking the photo`() {
+        val cameraThatNeverFinishes = object : EvidenceCaptureCoordinator {
+            override suspend fun requestCapture(request: EvidenceCaptureRequest): EvidenceCaptureResult =
+                awaitCancellation()
+        }
+        listOf(AuthenticationResult.FAILED, AuthenticationResult.CANCELLED).forEach {
+            controllerWith(cameraThatNeverFinishes).onAuthenticationCompleted("com.protected", it)
+        }
+        assertEquals(listOf("AUTHENTICATION_FAILED", "AUTHENTICATION_CANCELLED"), saved.map { it.type })
+    }
+
+    @Test
+    fun `a try has the time it happened, not the time its photo was ready`() {
+        var cameraStarted = 0L
+        val slowCamera = object : EvidenceCaptureCoordinator {
+            override suspend fun requestCapture(request: EvidenceCaptureRequest): EvidenceCaptureResult {
+                Thread.sleep(30)
+                cameraStarted = System.currentTimeMillis()
+                return EvidenceCaptureResult.RejectedByPolicy
+            }
+        }
+        controllerWith(slowCamera).onAuthenticationCompleted("com.protected", AuthenticationResult.FAILED)
+        assertTrue(saved.single().timestamp < cameraStarted)
+    }
+
+    @Test
+    fun `the photo, or why there is none, is added to the try`() {
+        val photo = EvidenceRecord("p1", EvidenceType.FRONT_CAMERA_PHOTO, "file://p1", 1L)
+        val expected = listOf(
+            EvidenceCaptureResult.Success(photo) to null,
+            EvidenceCaptureResult.RejectedByPolicy to PhotoProblem.SWITCHED_OFF,
+            EvidenceCaptureResult.CapabilityUnavailable to PhotoProblem.NOT_ALLOWED,
+            EvidenceCaptureResult.Failure(PhotoProblem.SCREEN_GONE, "") to PhotoProblem.SCREEN_GONE
+        )
+        expected.forEach { (answer, problem) ->
+            val camera = object : EvidenceCaptureCoordinator {
+                override suspend fun requestCapture(request: EvidenceCaptureRequest) = answer
+            }
+            controllerWith(camera).onAuthenticationCompleted("com.protected", AuthenticationResult.CANCELLED)
+            verifyBlocking(mockSecurityRepository) { setPhotoResult(saved.last().id, problem) }
+        }
+    }
+
+    @Test
+    fun `an unlock takes no photo`() {
+        val camera = object : EvidenceCaptureCoordinator {
+            override suspend fun requestCapture(request: EvidenceCaptureRequest) = error("No photo expected")
+        }
+        controllerWith(camera).onAuthenticationCompleted("com.protected", AuthenticationResult.SUCCESS)
+        assertEquals("AUTHENTICATION_SUCCESS", saved.single().type)
     }
 }

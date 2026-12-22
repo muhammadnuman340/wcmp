@@ -7,7 +7,7 @@ import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import androidx.test.core.app.ApplicationProvider
 import com.numan.wcmp.core.security.evidence.EvidenceCrypto
-import com.numan.wcmp.core.security.evidence.EvidenceKeyManager
+import com.numan.wcmp.core.security.evidence.OneKey
 import com.numan.wcmp.core.security.evidence.PhotoStore
 import com.numan.wcmp.data.repository.SecurityRepository
 import com.numan.wcmp.ui.components.PhotoResult
@@ -27,8 +27,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.io.File
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -38,11 +36,7 @@ class PhotoStoreTest {
     @get:Rule
     val folder = TemporaryFolder()
 
-    private val keys = object : EvidenceKeyManager {
-        private val key: SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
-        override fun getOrCreateKey() = key
-        override fun getExistingKey() = key
-    }
+    private val keys = OneKey()
     private lateinit var store: PhotoStore
     private val encrypted get() = File(folder.root, "evidence/evidence_p1.enc")
 

@@ -26,25 +26,12 @@ class EncryptedEvidenceStorageTest {
     private lateinit var keyManager: EvidenceKeyManager
     private lateinit var storage: EncryptedEvidenceStorage
 
-    class FakeEvidenceKeyManager : EvidenceKeyManager {
-        private var key: javax.crypto.SecretKey? = null
-        override fun getOrCreateKey(): javax.crypto.SecretKey {
-            if (key == null) {
-                val keyGenerator = javax.crypto.KeyGenerator.getInstance("AES")
-                keyGenerator.init(256)
-                key = keyGenerator.generateKey()
-            }
-            return key!!
-        }
-        override fun getExistingKey(): javax.crypto.SecretKey? = key
-    }
-
     @Before
     fun setup() {
         tempDir = Files.createTempDirectory("evidence_storage_test").toFile()
         
         mockRepository = mock()
-        keyManager = FakeEvidenceKeyManager()
+        keyManager = OneKey()
         
         storage = EncryptedEvidenceStorage(tempDir, mockRepository, keyManager)
     }

@@ -1,6 +1,7 @@
 package com.numan.wcmp.feature.activity
 
 import com.numan.wcmp.data.local.database.entity.SecurityEventEntity
+import com.numan.wcmp.domain.evidence.PhotoProblem
 import com.numan.wcmp.feature.vault.model.VaultEvidence
 import com.numan.wcmp.feature.vault.model.VaultEvidenceType
 import java.time.LocalDate
@@ -13,7 +14,9 @@ data class Attempt(
     /** Null when the app is not known any more. */
     val appName: String?,
     val time: Long,
-    val photoId: String?
+    val photoId: String?,
+    /** Why there is no photo. Null when there is one, or when WCMP doesn't know. */
+    val photoProblem: PhotoProblem? = null
 ) {
     enum class Kind {
         /** The fingerprint, face or PIN did not match. */
@@ -74,7 +77,8 @@ fun buildAttempts(
             packageName = event.packageName,
             appName = event.applicationLabel ?: event.packageName?.let { appNames[it] },
             time = event.timestamp,
-            photoId = photoByEvent[event.id]?.id
+            photoId = photoByEvent[event.id]?.id,
+            photoProblem = PhotoProblem.entries.find { it.name == event.photoProblem }
         )
     }
     // Test photos have no event. Neither does a photo saved just before the app was killed,

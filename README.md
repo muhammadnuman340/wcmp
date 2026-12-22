@@ -14,7 +14,7 @@
 
 * **App Lock:** choose any app, and it asks before it opens. It locks again as soon as you leave it, or after 1 or 5 minutes if you prefer. The screen turning off always locks.
 * **Watch my phone:** turn it on when you leave the phone somewhere. You get a report of each unlock, which apps were opened and for how long. Off unless you start it, from Home or a quick settings button.
-* **Failed unlock photos:** a front camera photo when someone fails to unlock an app or walks away. Optional.
+* **Failed unlock photos:** a front camera photo when someone fails to unlock an app or goes back without unlocking. Optional. The lock screen says so while the photo is taken, and each try without a photo says why.
 * **Activity:** every failed try with its photo, app and time, a photo gallery and all reports. Old activity can delete itself after 30 or 90 days.
 * **WCMP is locked too:** nobody can open it to turn protection off or delete photos of themselves.
 * **Encrypted photos:** AES-256-GCM with a key held by Android Keystore. Photos are decrypted in memory only.

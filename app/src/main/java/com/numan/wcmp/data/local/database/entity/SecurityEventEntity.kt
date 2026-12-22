@@ -27,5 +27,7 @@ data class SecurityEventEntity(
     val evidenceCount: Int,
     val duration: Long,
     val status: String? = null,
-    val metadata: String? = null
+    val metadata: String? = null,
+    /** The name of the PhotoProblem. Null when there is a photo, or while it is still being taken. */
+    val photoProblem: String? = null
 )

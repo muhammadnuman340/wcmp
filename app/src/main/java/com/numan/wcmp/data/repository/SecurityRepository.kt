@@ -7,6 +7,7 @@ import com.numan.wcmp.data.local.database.entity.SecurityEventEntity
 import com.numan.wcmp.data.local.preferences.WcmpPreferences
 import com.numan.wcmp.data.mapper.toDomainModel
 import com.numan.wcmp.data.mapper.toEntity
+import com.numan.wcmp.domain.evidence.PhotoProblem
 import com.numan.wcmp.domain.protection.RelockDelay
 import com.numan.wcmp.feature.protectedapps.model.ProtectedApp
 import com.numan.wcmp.feature.vault.model.VaultEvidence
@@ -18,6 +19,9 @@ interface SecurityRepository {
     fun observeRecentEvents(limit: Int): Flow<List<SecurityEventEntity>>
     fun getSecurityEvent(id: String): Flow<SecurityEventEntity?>
     suspend fun insertSecurityEvent(event: SecurityEventEntity)
+
+    /** Adds to an entry that its photo is saved, or with [problem] why there is none. */
+    suspend fun setPhotoResult(eventId: String, problem: PhotoProblem?)
     suspend fun deleteSecurityEvent(id: String)
     suspend fun deleteAllSecurityEvents()
     suspend fun deleteSecurityEventsBefore(time: Long)
@@ -82,6 +86,10 @@ class DefaultSecurityRepository(
 
     override suspend fun insertSecurityEvent(event: SecurityEventEntity) {
         securityEventDao.insertEvent(event)
+    }
+
+    override suspend fun setPhotoResult(eventId: String, problem: PhotoProblem?) {
+        securityEventDao.setPhotoResult(eventId, if (problem == null) 1 else 0, problem?.name)
     }
     
     override suspend fun deleteSecurityEvent(id: String) {

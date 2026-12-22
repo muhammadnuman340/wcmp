@@ -5,8 +5,6 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- Hides other apps' overlays while WCMP is on screen, so they cannot trick a tap -->
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
 
     <!-- Android 11+ package visibility: only apps the user can launch, which are the ones App Lock can protect -->
     <queries>
@@ -46,11 +44,6 @@
             android:launchMode="singleInstance"
             android:theme="@style/Theme.WCMP"
             android:windowSoftInputMode="stateAlwaysHidden" />
-            
-        <service
-            android:name=".core.evidence.EvidenceCaptureService"
-            android:exported="false"
-            android:foregroundServiceType="camera" />
 
         <service
             android:name=".feature.watch.WatchTileService"

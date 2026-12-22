@@ -16,14 +16,16 @@
 ## 3. Architecture Summary
 - Clean Architecture (Core, Data, Domain, Feature layers).
 - Jetpack Compose M3 UI.
-- Local Storage: Room Database v7 & DataStore Preferences.
+- Local Storage: Room Database v8 & DataStore Preferences.
 - Coroutines / StateFlow for reactive UI and background IO processing.
 
 ## 4. Security Summary
 - **Storage**: All evidence is AES-GCM encrypted and stored in `filesDir/evidence`.
-- **Key Management**: Keys are generated and stored inside the Android KeyStore.
+- **Key Management**: Keys are generated and stored inside the Android KeyStore. They are numbered, each photo says which one it needs, and a number that a saved photo needs is never given to a new key. A key store error stops the new photo from being saved, and never touches older ones.
+- **Photos**: Taken by the WCMP screen that is showing. There is no background camera service.
+- **Order**: A failed try is saved first, with its own time. Its photo, or the reason there is none, is added after.
 - **Biometrics**: Locked apps and WCMP itself ask for BiometricPrompt or the device credential.
-- **Tamper Detection**: A photo that was changed, is missing or lost its key is shown as unreadable, never as a partial picture.
+- **Tamper Detection**: A photo that was changed or is missing is shown as unreadable, never as a partial picture. A photo whose key the phone does not give is reported as that, not as damaged.
 
 ## 5. Privacy Summary
 - **Network**: Completely offline. No HTTP networking dependencies exist.
@@ -33,7 +35,7 @@
 - **Logging**: Production source has been scrubbed of all `Log.d` and stack trace leakage.
 
 ## 6. Automated Test Results
-- **JVM Unit Tests**: 157 passed. They cover encryption, the lock and the ways around it, Watch my phone, the database upgrade from version 6, the app list, the activity log, the real screens, and a picture of every screen.
+- **JVM Unit Tests**: 178 passed. They cover encryption, the photo key when the key store fails, the lock and the ways around it, Watch my phone, the database upgrade from version 6, the app list, the activity log, the real screens, and a picture of every screen.
 
 ## 7. Build Results
 - **Debug**: `assembleDebug` builds successfully.
@@ -48,7 +50,7 @@
 
 ## 10. Known Limitations
 - **Room Migrations**: Due to missing historical `.json` schema exports for versions 1, 2, 3, and 4, automated SQLite SQLite migration assertions using `MigrationTestHelper` cannot be fully executed.
-- **Hardware Abstractions**: CameraX, MediaRecorder, FusedLocationProvider, and AccessibilityService transition reliability require physical device testing.
+- **Hardware Abstractions**: CameraX and AccessibilityService transition reliability require physical device testing.
 
 ## 11. Manual QA Checklist
 Automated tests cover the lock logic and draw every screen, but not real fingerprint, camera or accessibility hardware. Do these on a real phone before release.
@@ -81,7 +83,9 @@ Automated tests cover the lock logic and draw every screen, but not real fingerp
 - [ ] Save a copy of a photo. It appears in the gallery, in the WCMP folder.
 - [ ] Take a test photo in Settings. It appears in Activity, the right way up.
 - [ ] Fail an unlock twice: a photo appears with the right app and time.
-- [ ] Open a locked app and go back: a photo appears.
+- [ ] Open a locked app and go back: the lock screen says "Taking a photo", the phone goes to its home screen, and the photo is in Activity.
+- [ ] Open a locked app, go back, and press Home straight away: the entry is in Activity with a photo or a reason, and the app stays locked.
+- [ ] Open the camera app in split screen or use a video call, then fail an unlock: the entry says why there is no photo, if there is none.
 - [ ] Delete one entry, then delete all.
 
 ### Comfort

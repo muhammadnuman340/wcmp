@@ -47,6 +47,7 @@ import com.google.android.apps.common.testing.accessibility.framework.Accessibil
 import com.numan.wcmp.R
 import com.numan.wcmp.domain.watch.WatchMoment
 import com.numan.wcmp.domain.watch.WatchReport
+import com.numan.wcmp.domain.evidence.PhotoProblem
 import com.numan.wcmp.feature.activity.ActivityFilter
 import com.numan.wcmp.feature.activity.ActivityScreen
 import com.numan.wcmp.feature.activity.Attempt
@@ -100,7 +101,7 @@ class ScreenshotTest {
         Attempt("1", Attempt.Kind.FAILED, "chat", "Messages", time(0, 14, 20), "p1"),
         Attempt("2", Attempt.Kind.LEFT, "gallery", "Gallery", time(0, 9, 5), "p2"),
         Attempt("3", Attempt.Kind.UNLOCKED, "bank", "Bank", time(0, 8, 41), null),
-        Attempt("4", Attempt.Kind.FAILED, "bank", "Bank", time(1, 22, 13), null),
+        Attempt("4", Attempt.Kind.FAILED, "bank", "Bank", time(1, 22, 13), null, PhotoProblem.CAMERA_FAILED),
         Attempt("5", Attempt.Kind.TEST_PHOTO, null, null, time(6, 18, 2), "p3")
     )
 
@@ -207,11 +208,26 @@ class ScreenshotTest {
     @Test fun activity_empty() = shoot("activity-empty") { Tabs(Tab.ACTIVITY) { Activity(entries = emptyList()) } }
     @Test fun attempt() = shoot("attempt") { Tabs(Tab.ACTIVITY) { AttemptScreen(attempts[0], {}, {}, {}, {}) } }
     @Test fun attempt_no_photo() = shoot("attempt-no-photo") { Tabs(Tab.ACTIVITY) { AttemptScreen(attempts[3], {}, {}, {}, {}) } }
+    @Test fun attempt_photo_missed() = shoot("attempt-photo-missed", dark = false) {
+        Tabs(Tab.ACTIVITY) {
+            AttemptScreen(attempts[1].copy(photoId = null, photoProblem = PhotoProblem.SCREEN_GONE), {}, {}, {}, {})
+        }
+    }
+    @Test fun attempt_no_key() = shoot("attempt-no-key") {
+        Tabs(Tab.ACTIVITY) { AttemptScreen(attempts[0].copy(photoId = NO_KEY), {}, {}, {}, {}) }
+    }
+    @Test fun photo_viewer_no_key() = shoot("photo-viewer-no-key") { PhotoViewer(NO_KEY, {}) }
     @Test fun settings() = shoot("settings") { Tabs(Tab.SETTINGS) { Settings() } }
     @Test fun settings_light() = shoot("settings-light", dark = false) { Tabs(Tab.SETTINGS) { Settings() } }
     @Test fun lock() = shoot("lock") { Lock("Messages", LockPrompt.WAITING) }
     @Test fun lock_no_match() = shoot("lock-no-match") { Lock("Gallery", LockPrompt.NO_MATCH) }
     @Test fun lock_no_screen_lock() = shoot("lock-no-screen-lock") { Lock("Bank", LockPrompt.NO_SCREEN_LOCK) }
+    @Test fun lock_leaving() = shoot("lock-leaving") {
+        Lock("Messages", LockPrompt.LEAVING, isTakingPhoto = true)
+    }
+    @Test fun lock_no_match_photo_large_text() = shoot("lock-no-match-photo-large-text", fontScale = 2f) {
+        Lock("Messages", LockPrompt.NO_MATCH, isTakingPhoto = true)
+    }
     @Test fun lock_long_name() = shoot("lock-long-name") {
         Lock("Notes and voice memos for work", LockPrompt.WAITING)
     }
@@ -317,7 +333,8 @@ class ScreenshotTest {
     private fun Settings() = SettingsScreen(SettingsUiState(), {}, {}, {}, {}, {}, {}, {}, {}, {})
 
     @Composable
-    private fun Lock(name: String, prompt: LockPrompt) = AppLockScreen(name, prompt, {}, {}, {}, packageName = name)
+    private fun Lock(name: String, prompt: LockPrompt, isTakingPhoto: Boolean = false) =
+        AppLockScreen(name, prompt, {}, {}, {}, packageName = name, isTakingPhoto = isTakingPhoto)
 
     private fun shoot(
         name: String,
@@ -367,6 +384,7 @@ class ScreenshotTest {
         }
 
         override suspend fun photo(photoId: String, maxSizePx: Int): PhotoResult {
+            if (photoId == NO_KEY) return PhotoResult.KeyUnavailable
             val bitmap = Bitmap.createBitmap(600, 800, Bitmap.Config.ARGB_8888)
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)
             Canvas(bitmap).apply {
@@ -385,4 +403,6 @@ class ScreenshotTest {
     }
 }
 
+/** A photo whose key the phone does not give. */
+private const val NO_KEY = "no-key"
 private const val PHONE = "w360dp-h800dp-xhdpi"
