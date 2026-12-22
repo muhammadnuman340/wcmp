@@ -33,6 +33,8 @@ class WcmpAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         if (!isReceiverRegistered) {
+            // ACTION_USER_PRESENT comes from the phone's own lock screen, which is a separate app. With
+            // RECEIVER_NOT_EXPORTED Android never delivers it. Only the phone can send either action.
             ContextCompat.registerReceiver(
                 this,
                 screenReceiver,
@@ -40,7 +42,7 @@ class WcmpAccessibilityService : AccessibilityService() {
                     addAction(Intent.ACTION_SCREEN_OFF)
                     addAction(Intent.ACTION_USER_PRESENT)
                 },
-                ContextCompat.RECEIVER_NOT_EXPORTED
+                ContextCompat.RECEIVER_EXPORTED
             )
             isReceiverRegistered = true
         }
