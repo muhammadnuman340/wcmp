@@ -2,8 +2,10 @@ package com.numan.wcmp.feature.activity
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,12 +35,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.numan.wcmp.R
+import com.numan.wcmp.ui.components.AppIcon
+import com.numan.wcmp.ui.components.CardEdge
+import com.numan.wcmp.ui.components.CardGroup
 import com.numan.wcmp.ui.components.ConfirmDialog
 import com.numan.wcmp.ui.components.FullPhoto
+import com.numan.wcmp.ui.components.IconTile
 import com.numan.wcmp.ui.components.LineButton
 import com.numan.wcmp.ui.components.PhotoResult
+import com.numan.wcmp.ui.components.RowDivider
 import com.numan.wcmp.ui.components.ScreenEdge
 import com.numan.wcmp.ui.components.rememberPhoto
+import com.numan.wcmp.ui.theme.wcmpColors
 
 @Composable
 fun AttemptScreen(
@@ -66,14 +74,8 @@ fun AttemptScreen(
                 .padding(horizontal = ScreenEdge, vertical = 8.dp)
                 .semantics { heading() }
         )
-        Text(
-            text = stringResource(R.string.day_and_time, dayName(attempt.day()), attempt.clock()),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = ScreenEdge)
-        )
         if (attempt.photoId != null) {
-            Photo(attempt.photoId, onOpenPhoto, Modifier.padding(horizontal = ScreenEdge, vertical = 20.dp))
+            Photo(attempt.photoId, onOpenPhoto, Modifier.padding(horizontal = ScreenEdge, vertical = 14.dp))
         } else if (attempt.isSuspicious) {
             Text(
                 text = stringResource(R.string.attempt_no_photo),
@@ -81,13 +83,31 @@ fun AttemptScreen(
                 modifier = Modifier.padding(horizontal = ScreenEdge, vertical = 20.dp)
             )
         }
+        CardGroup {
+            if (attempt.packageName != null) {
+                Detail(stringResource(R.string.detail_app), attempt.appName ?: attempt.packageName) {
+                    AppIcon(attempt.packageName, size = 40.dp)
+                }
+                RowDivider()
+            }
+            Detail(
+                stringResource(R.string.detail_when),
+                stringResource(R.string.day_and_time, dayName(attempt.day()), attempt.clock())
+            ) { IconTile(R.drawable.ic_clock, size = 40.dp, tint = MaterialTheme.wcmpColors.info) }
+            if (attempt.photoId != null) {
+                RowDivider()
+                Detail(stringResource(R.string.detail_photo), stringResource(R.string.detail_photo_kept)) {
+                    IconTile(R.drawable.ic_shield_check, size = 40.dp, tint = MaterialTheme.wcmpColors.good)
+                }
+            }
+        }
         LineButton(
             text = stringResource(R.string.delete),
             onClick = { askToDelete = true },
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = ScreenEdge, vertical = 8.dp)
+                .padding(horizontal = ScreenEdge, vertical = 20.dp)
         )
     }
 
@@ -104,6 +124,28 @@ fun AttemptScreen(
             },
             onDismiss = { askToDelete = false }
         )
+    }
+}
+
+@Composable
+private fun Detail(label: String, value: String, icon: @Composable () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {}
+            .padding(horizontal = CardEdge, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        icon()
+        Column {
+            Text(
+                label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(value, style = MaterialTheme.typography.titleMedium)
+        }
     }
 }
 

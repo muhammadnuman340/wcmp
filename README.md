@@ -24,7 +24,7 @@
 * Kotlin, Jetpack Compose (Material 3), Coroutines and StateFlow
 * Room and DataStore for storage, CameraX for photos, WorkManager to refresh the app list
 * An accessibility service that reads the name of the app on screen, and nothing else
-* Look: `ui/theme` (NumanX yellow, Archivo and Inter). Shared parts: `ui/components`
+* Look: `ui/theme` (black and neon green, Archivo and Inter). Shield, wordmark and circuits: `ui/art`. Shared parts: `ui/components`
 
 ### Looking at the screens without a phone
 

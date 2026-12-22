@@ -6,93 +6,111 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
-/** NumanX signboard yellow. A fill only: text on it is always [SignInk]. */
-val Sign = Color(0xFFFFC414)
-val SignInk = Color(0xFF111111)
+/** WCMP's green, from its brightest to its deepest. */
+val Lime = Color(0xFFA6FF3D)
+val Neon = Color(0xFF4CF02A)
+val DeepNeon = Color(0xFF1FC414)
+
+/** Text and icons on neon. */
+val NeonInk = Color(0xFF031006)
+
+/** Nearly black, with a trace of green. Matches the bottom edge of drawable-nodpi/horizon.webp. */
+val Ground = Color(0xFF020604)
 
 /** Colours the Material scheme has no slot for. */
 @Immutable
 data class WcmpColors(
-    val sign: Color,
-    val onSign: Color,
-    /** Ground of the full-screen lock. Yellow by day, navy at night so it does not glare. */
-    val lockGround: Color,
-    val onLockGround: Color,
-    val lockTitle: Color
+    /** The status panel on Home. Dark in both looks, because the shield only glows on black. */
+    val panel: Color,
+    val onPanel: Color,
+    val onPanelQuiet: Color,
+    // What an icon is about. Always next to words, never the only sign.
+    val good: Color,
+    val warning: Color,
+    val bad: Color,
+    val info: Color,
+    val other: Color
+)
+
+private val PanelText = Color(0xFFF3FFF5)
+private val PanelQuiet = Color(0xFFB4C9BA)
+
+val DarkWcmpColors = WcmpColors(
+    panel = Color(0xFF040C07),
+    onPanel = PanelText,
+    onPanelQuiet = PanelQuiet,
+    good = Neon,
+    warning = Color(0xFFFFB020),
+    bad = Color(0xFFFF6B61),
+    info = Color(0xFF4DB5FF),
+    other = Color(0xFFB98CFF)
 )
 
 val LightWcmpColors = WcmpColors(
-    sign = Sign,
-    onSign = SignInk,
-    lockGround = Sign,
-    onLockGround = SignInk,
-    lockTitle = SignInk
-)
-
-private val Midnight = Color(0xFF020B20)
-
-val DarkWcmpColors = WcmpColors(
-    sign = Sign,
-    onSign = SignInk,
-    lockGround = Midnight,
-    onLockGround = Color(0xFFF5F9FF),
-    lockTitle = Sign
-)
-
-val WcmpLightColorScheme: ColorScheme = lightColorScheme(
-    primary = SignInk,
-    onPrimary = Color.White,
-    primaryContainer = Sign,
-    onPrimaryContainer = SignInk,
-    secondary = SignInk,
-    onSecondary = Color.White,
-    secondaryContainer = Sign,
-    onSecondaryContainer = SignInk,
-    background = Color.White,
-    onBackground = SignInk,
-    surface = Color.White,
-    onSurface = SignInk,
-    surfaceVariant = Color(0xFFF4F4F1),
-    onSurfaceVariant = Color(0xFF5C5C5C),
-    surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFFAFAF8),
-    surfaceContainer = Color(0xFFFAFAF8),
-    surfaceContainerHigh = Color(0xFFF4F4F1),
-    surfaceContainerHighest = Color(0xFFECECEA),
-    outline = Color(0xFF8A8A86),
-    outlineVariant = Color(0xFFE2E2DF),
-    inverseSurface = SignInk,
-    inverseOnSurface = Color.White,
-    inversePrimary = Sign,
-    error = Color(0xFFC4281D),
-    onError = Color.White
+    panel = Color(0xFF040C07),
+    onPanel = PanelText,
+    onPanelQuiet = PanelQuiet,
+    good = Color(0xFF0B7A22),
+    warning = Color(0xFF965A00),
+    bad = Color(0xFFC0271C),
+    info = Color(0xFF0B62B0),
+    other = Color(0xFF6B3FC0)
 )
 
 val WcmpDarkColorScheme: ColorScheme = darkColorScheme(
-    primary = Sign,
-    onPrimary = SignInk,
-    primaryContainer = Sign,
-    onPrimaryContainer = SignInk,
-    secondary = Sign,
-    onSecondary = SignInk,
-    secondaryContainer = Sign,
-    onSecondaryContainer = SignInk,
-    background = Midnight,
-    onBackground = Color(0xFFF5F9FF),
-    surface = Midnight,
-    onSurface = Color(0xFFF5F9FF),
-    surfaceVariant = Color(0xFF0E1D3F),
-    onSurfaceVariant = Color(0xFFB0C0D0),
-    surfaceContainerLowest = Midnight,
-    surfaceContainerLow = Color(0xFF07122A),
-    surfaceContainer = Color(0xFF07122A),
-    surfaceContainerHigh = Color(0xFF0E1D3F),
-    surfaceContainerHighest = Color(0xFF16284F),
-    outline = Color(0xFF7288A8),
-    outlineVariant = Color(0xFF1C2F58),
-    inverseSurface = Color(0xFFF5F9FF),
-    inverseOnSurface = SignInk,
-    inversePrimary = SignInk,
-    error = Color(0xFFFF9A8F),
+    primary = Neon,
+    onPrimary = NeonInk,
+    primaryContainer = Color(0xFF0E3B16),
+    onPrimaryContainer = Neon,
+    secondary = Neon,
+    onSecondary = NeonInk,
+    secondaryContainer = Color(0xFF0E3B16),
+    onSecondaryContainer = Neon,
+    background = Ground,
+    onBackground = PanelText,
+    surface = Ground,
+    onSurface = PanelText,
+    surfaceVariant = Color(0xFF10201A),
+    onSurfaceVariant = PanelQuiet,
+    surfaceContainerLowest = Ground,
+    surfaceContainerLow = Color(0xFF07100C),
+    surfaceContainer = Color(0xFF0A1511),
+    surfaceContainerHigh = Color(0xFF0E1C16),
+    surfaceContainerHighest = Color(0xFF15281F),
+    outline = Color(0xFF6C8A76),
+    outlineVariant = Color(0xFF1B3525),
+    inverseSurface = Color(0xFF15281F),
+    inverseOnSurface = PanelText,
+    inversePrimary = Neon,
+    error = Color(0xFFFF8A80),
     onError = Color(0xFF3B0500)
+)
+
+val WcmpLightColorScheme: ColorScheme = lightColorScheme(
+    primary = Color(0xFF0B7A22),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFD3F7D6),
+    onPrimaryContainer = Color(0xFF075A18),
+    secondary = Color(0xFF0B7A22),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFD3F7D6),
+    onSecondaryContainer = Color(0xFF075A18),
+    background = Color(0xFFF1F7F2),
+    onBackground = Color(0xFF07150B),
+    surface = Color(0xFFF1F7F2),
+    onSurface = Color(0xFF07150B),
+    surfaceVariant = Color(0xFFE2EDE4),
+    onSurfaceVariant = Color(0xFF47594C),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color.White,
+    surfaceContainer = Color.White,
+    surfaceContainerHigh = Color.White,
+    surfaceContainerHighest = Color(0xFFE2EDE4),
+    outline = Color(0xFF6F8375),
+    outlineVariant = Color(0xFFD3E2D6),
+    inverseSurface = Color(0xFF0E1C16),
+    inverseOnSurface = PanelText,
+    inversePrimary = Neon,
+    error = Color(0xFFC0271C),
+    onError = Color.White
 )

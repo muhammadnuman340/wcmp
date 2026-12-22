@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
@@ -21,6 +22,7 @@ import com.numan.wcmp.data.WcmpRepositoryProvider
 import com.numan.wcmp.domain.protection.AuthenticationResult
 import com.numan.wcmp.feature.applock.AppLockScreen
 import com.numan.wcmp.feature.applock.LockPrompt
+import com.numan.wcmp.feature.welcome.WelcomeScreen
 import com.numan.wcmp.ui.WcmpShell
 import com.numan.wcmp.ui.WcmpThemeFromSettings
 import kotlinx.coroutines.Job
@@ -39,11 +41,16 @@ class MainActivity : FragmentActivity() {
         secureWindow()
         enableEdgeToEdge()
         setContent {
-            WcmpThemeFromSettings {
-                val isUnlocked by lock.isUnlocked.collectAsStateWithLifecycle()
+            val isUnlocked by lock.isUnlocked.collectAsStateWithLifecycle()
+            val settings = remember { WcmpRepositoryProvider.getSecurityRepository(this) }
+            val hasSeenWelcome by settings.welcomeSeen.collectAsStateWithLifecycle(null)
+            WcmpThemeFromSettings(alwaysDark = !isUnlocked || hasSeenWelcome == false) {
                 // Unlocking again brings back the same tab, search and scroll position
                 val savedPlaces = rememberSaveableStateHolder()
-                if (isUnlocked) {
+                if (isUnlocked && hasSeenWelcome == false) {
+                    WelcomeScreen(onDone = { lifecycleScope.launch { settings.setWelcomeSeen() } })
+                } else if (isUnlocked) {
+                    if (hasSeenWelcome == null) return@WcmpThemeFromSettings
                     savedPlaces.SaveableStateProvider("shell") { WcmpShell() }
                 } else {
                     AppLockScreen(

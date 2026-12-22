@@ -30,9 +30,11 @@ import androidx.compose.ui.unit.sp
 import com.numan.wcmp.R
 import com.numan.wcmp.feature.activity.DayTries
 import com.numan.wcmp.feature.activity.dayName
-import com.numan.wcmp.ui.components.ScreenEdge
+import com.numan.wcmp.ui.components.CardEdge
+import com.numan.wcmp.ui.components.CardGroup
+import com.numan.wcmp.ui.components.NeonFill
 import com.numan.wcmp.ui.components.SectionTitle
-import com.numan.wcmp.ui.theme.wcmpColors
+import com.numan.wcmp.ui.theme.NeonInk
 import java.time.format.TextStyle
 import java.util.Locale
 
@@ -43,30 +45,32 @@ fun WeekStrip(week: List<DayTries>, onClick: () -> Unit, modifier: Modifier = Mo
     val busyDays = week.filter { it.count > 0 }
         .map { stringResource(R.string.home_week_day, dayName(it.day), it.count) }
 
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(bottom = 16.dp)
-    ) {
-        SectionTitle(stringResource(R.string.home_week))
-        Text(
-            if (total == 0) stringResource(R.string.home_week_none)
-            else pluralStringResource(R.plurals.home_week_some, total, total),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = ScreenEdge)
-        )
-        Row(
+    SectionTitle(stringResource(R.string.home_week))
+    CardGroup(modifier) {
+        Column(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = ScreenEdge - 6.dp)
-                .padding(top = 16.dp)
-                .clearAndSetSemantics {
-                    if (busyDays.isNotEmpty()) contentDescription = busyDays.joinToString()
-                }
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(vertical = 16.dp)
         ) {
-            week.forEach { Day(it, isToday = it == week.last(), Modifier.weight(1f)) }
+            Text(
+                if (total == 0) stringResource(R.string.home_week_none)
+                else pluralStringResource(R.plurals.home_week_some, total, total),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = CardEdge)
+            )
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = CardEdge - 8.dp)
+                    .padding(top = 14.dp)
+                    .clearAndSetSemantics {
+                        if (busyDays.isNotEmpty()) contentDescription = busyDays.joinToString()
+                    }
+            ) {
+                week.forEach { Day(it, isToday = it == week.last(), Modifier.weight(1f)) }
+            }
         }
     }
 }
@@ -91,10 +95,10 @@ private fun Day(tries: DayTries, isToday: Boolean, modifier: Modifier) {
                     Modifier
                         .size(38.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.wcmpColors.sign),
+                        .background(NeonFill),
                     contentAlignment = Alignment.Center
                 ) {
-                    FittedText(tries.count.toString(), MaterialTheme.wcmpColors.onSign)
+                    FittedText(tries.count.toString(), NeonInk)
                 }
             } else {
                 Box(

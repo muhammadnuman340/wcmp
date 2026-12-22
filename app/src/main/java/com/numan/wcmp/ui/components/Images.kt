@@ -13,6 +13,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
@@ -89,15 +90,20 @@ fun PhotoThumbnail(photoId: String, modifier: Modifier = Modifier, size: Dp = 56
 }
 
 @Composable
-fun IconTile(icon: Int, modifier: Modifier = Modifier, size: Dp = 44.dp) {
+fun IconTile(
+    icon: Int,
+    modifier: Modifier = Modifier,
+    size: Dp = 44.dp,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant
+) {
     Box(
         modifier = modifier
             .size(size)
             .clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+            .background(tint.copy(alpha = 0.14f)),
         contentAlignment = Alignment.Center
     ) {
-        RowIcon(icon)
+        RowIcon(icon, tint = tint)
     }
 }
 

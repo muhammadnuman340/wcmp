@@ -1,24 +1,22 @@
 package com.numan.wcmp.feature.home
 
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -34,30 +32,38 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.numan.wcmp.R
 import com.numan.wcmp.feature.activity.Attempt
 import com.numan.wcmp.feature.activity.AttemptRow
-import com.numan.wcmp.ui.components.AppIcon
+import com.numan.wcmp.ui.art.Shield
+import com.numan.wcmp.ui.art.Wordmark
+import com.numan.wcmp.ui.components.CardGroup
 import com.numan.wcmp.ui.components.ConfirmDialog
 import com.numan.wcmp.ui.components.FilledButton
+import com.numan.wcmp.ui.components.IconTile
 import com.numan.wcmp.ui.components.InfoRow
 import com.numan.wcmp.ui.components.LineButton
+import com.numan.wcmp.ui.components.NeonFill
 import com.numan.wcmp.ui.components.RowDivider
-import com.numan.wcmp.ui.components.RowIcon
 import com.numan.wcmp.ui.components.ScreenEdge
 import com.numan.wcmp.ui.components.SectionTitle
+import com.numan.wcmp.ui.theme.Neon
+import com.numan.wcmp.ui.theme.NeonInk
+import com.numan.wcmp.ui.theme.balanced
 import com.numan.wcmp.ui.theme.wcmpColors
 
 @Composable
@@ -71,6 +77,7 @@ fun HomeScreen(
     onChooseApps: () -> Unit,
     onOpenAttempt: (Attempt) -> Unit,
     onOpenActivity: () -> Unit,
+    onOpenSettings: () -> Unit,
     onAccessHelp: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
@@ -83,21 +90,12 @@ fun HomeScreen(
             .padding(bottom = 32.dp)
     ) {
         Row(
-            Modifier.padding(horizontal = ScreenEdge, vertical = 16.dp),
+            Modifier.padding(horizontal = ScreenEdge, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(
-                painterResource(R.drawable.ic_wcmp),
-                contentDescription = null,
-                tint = Color.Unspecified,
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(MaterialTheme.shapes.small)
-                    .background(MaterialTheme.wcmpColors.sign)
-                    .padding(4.dp)
-            )
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
+            Shield(Modifier.width(44.dp))
+            Wordmark(22.dp, onDark = MaterialTheme.colorScheme.background.luminance() < 0.5f)
         }
 
         if (state == null) {
@@ -105,9 +103,8 @@ fun HomeScreen(
             return@Column
         }
 
-        StatusBoard(
+        StatusPanel(
             state = state,
-            onChooseApps = onChooseApps,
             onAccessHelp = onAccessHelp.takeIf { state.status == LockStatus.NEEDS_ACCESS },
             onAction = when (state.status) {
                 LockStatus.ON -> ({ askToTurnOff = true })
@@ -118,17 +115,25 @@ fun HomeScreen(
             }
         )
 
+        val hasStarted = state.status == LockStatus.ON || state.latest != null
+        if (hasStarted) {
+            Tiles(
+                state,
+                onOpenApps = onChooseApps,
+                onOpenActivity = onOpenActivity,
+                onCamera = if (state.setup.canUseCamera) onOpenSettings else onAllowCamera
+            )
+        }
+
         if (state.latest != null) {
             SectionTitle(
                 if (state.newCount > 0) pluralStringResource(R.plurals.home_new, state.newCount, state.newCount)
                 else stringResource(R.string.home_latest)
             )
-            AttemptRow(state.latest, onClick = { onOpenAttempt(state.latest) }, showDay = true)
+            CardGroup { AttemptRow(state.latest, onClick = { onOpenAttempt(state.latest) }, showDay = true) }
         }
 
-        if (state.status == LockStatus.ON || state.latest != null) {
-            WeekStrip(state.week, onOpenActivity)
-        }
+        if (hasStarted) WeekStrip(state.week, onOpenActivity)
 
         Setup(state, onSetScreenLock, onAllowAccess, onChooseApps, onAllowCamera)
     }
@@ -148,64 +153,41 @@ fun HomeScreen(
     }
 }
 
-/** The signboard. It is only ever yellow while apps are really being locked. */
+/** Whether apps are being locked right now. The shield only lights up while they really are. */
 @Composable
-private fun StatusBoard(
-    state: HomeUiState,
-    onAction: () -> Unit,
-    onChooseApps: () -> Unit,
-    onAccessHelp: (() -> Unit)?
-) {
+private fun StatusPanel(state: HomeUiState, onAction: () -> Unit, onAccessHelp: (() -> Unit)?) {
+    val colors = MaterialTheme.wcmpColors
     val isOn = state.status == LockStatus.ON
-    val ground by animateColorAsState(
-        if (isOn) MaterialTheme.wcmpColors.sign else MaterialTheme.colorScheme.surface,
-        tween(350),
-        label = "board"
+    val line by animateColorAsState(
+        if (isOn) Neon.copy(alpha = 0.7f) else Color(0xFF3A4A40),
+        tween(500),
+        label = "line"
     )
-    val ink = if (isOn) MaterialTheme.wcmpColors.onSign else MaterialTheme.colorScheme.onSurface
+    val shape = MaterialTheme.shapes.extraLarge
 
     Column(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = ScreenEdge)
-            .clip(MaterialTheme.shapes.extraLarge)
-            .background(ground)
-            .then(
-                if (isOn) Modifier
-                else Modifier.border(
-                    BorderStroke(2.dp, MaterialTheme.colorScheme.onSurface),
-                    MaterialTheme.shapes.extraLarge
-                )
-            )
-            .padding(24.dp)
+            .clip(shape)
+            .background(colors.panel)
+            .border(1.5.dp, line, shape)
+            .padding(horizontal = 20.dp, vertical = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Crossfade(isOn, animationSpec = tween(350), label = "lock") { locked ->
-                Icon(
-                    painterResource(if (locked) R.drawable.ic_lock else R.drawable.ic_lock_open),
-                    contentDescription = null,
-                    tint = if (locked) MaterialTheme.wcmpColors.onSign else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(36.dp)
-                )
-            }
-            if (isOn) LineButton(stringResource(R.string.turn_off), onAction, color = ink)
-        }
+        Shield(Modifier.width(158.dp), isOn = isOn)
         Column(
             Modifier
-                .padding(top = 20.dp, bottom = if (isOn) 14.dp else 24.dp)
+                .padding(top = 6.dp, bottom = 16.dp)
                 .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
                 stringResource(if (isOn) R.string.home_on_title else R.string.home_off_title),
-                style = MaterialTheme.typography.displayMedium,
-                color = ink,
+                style = MaterialTheme.typography.headlineMedium.balanced,
+                color = colors.onPanel,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.semantics { heading() }
             )
             Text(
@@ -218,12 +200,18 @@ private fun StatusBoard(
                     LockStatus.NEEDS_ACCESS -> stringResource(R.string.home_needs_access)
                     LockStatus.NO_APPS -> stringResource(R.string.home_no_apps)
                 },
-                style = MaterialTheme.typography.bodyLarge,
-                color = ink
+                style = MaterialTheme.typography.bodyMedium.balanced,
+                color = colors.onPanelQuiet,
+                textAlign = TextAlign.Center
             )
         }
         if (isOn) {
-            LockedApps(state.lockedApps, ink, onChooseApps)
+            LineButton(
+                stringResource(R.string.turn_off),
+                onAction,
+                color = colors.onPanel,
+                line = colors.onPanelQuiet
+            )
         } else {
             FilledButton(
                 stringResource(
@@ -244,44 +232,71 @@ private fun StatusBoard(
                     Modifier
                         .fillMaxWidth()
                         .padding(top = 12.dp),
-                    color = ink
+                    color = colors.onPanel,
+                    line = colors.onPanelQuiet
                 )
             }
         }
     }
 }
 
-/** The locked apps at a glance, as many as fit on one line. Opens the list to change them. */
+/** Four facts, each opening the place it comes from. */
 @Composable
-private fun LockedApps(packageNames: List<String>, ink: Color, onClick: () -> Unit) {
-    val label = stringResource(R.string.home_change_apps)
-    BoxWithConstraints(
-        Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label }
-            .heightIn(min = 48.dp),
-        contentAlignment = Alignment.CenterStart
+private fun Tiles(
+    state: HomeUiState,
+    onOpenApps: () -> Unit,
+    onOpenActivity: () -> Unit,
+    onCamera: () -> Unit
+) {
+    val colors = MaterialTheme.wcmpColors
+    val tiles = listOf<@Composable (Modifier) -> Unit>(
+        { Tile(R.drawable.ic_lock, colors.good, state.lockedCount.toString(), stringResource(R.string.tile_apps), onOpenApps, it) },
+        { Tile(R.drawable.ic_user_x, colors.warning, state.newCount.toString(), stringResource(R.string.tile_new), onOpenActivity, it) },
+        { Tile(R.drawable.ic_images, colors.info, state.photoCount.toString(), stringResource(R.string.tile_photos), onOpenActivity, it) },
+        {
+            val takesPhotos = state.takesPhotos && state.setup.canUseCamera
+            Tile(
+                R.drawable.ic_camera, colors.other,
+                stringResource(if (takesPhotos) R.string.on else R.string.off),
+                stringResource(R.string.tile_camera), onCamera, it
+            )
+        }
+    )
+    // Two side by side, unless the text is too large for that
+    val perRow = if (LocalDensity.current.fontScale > 1.4f) 1 else 2
+    Column(
+        Modifier.padding(start = ScreenEdge, end = ScreenEdge, top = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Room for the arrow and a "+12" is always kept free
-        val fits = ((maxWidth - 80.dp) / 46.dp).toInt().coerceAtLeast(1)
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            packageNames.take(fits).forEach { AppIcon(it, size = 38.dp) }
-            if (packageNames.size > fits) {
-                Text(
-                    stringResource(R.string.home_more_apps, packageNames.size - fits),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = ink,
-                    modifier = Modifier.clearAndSetSemantics {}
-                )
+        tiles.chunked(perRow).forEach { row ->
+            Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { it(Modifier.weight(1f).fillMaxHeight()) }
             }
-            Spacer(Modifier.weight(1f))
-            RowIcon(R.drawable.ic_chevron_right, tint = ink)
+        }
+    }
+}
+
+@Composable
+private fun Tile(icon: Int, tint: Color, value: String, label: String, onClick: () -> Unit, modifier: Modifier) {
+    val shape = MaterialTheme.shapes.large
+    Row(
+        modifier
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        IconTile(icon, size = 36.dp, tint = tint)
+        Column {
+            Text(value, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+            Text(
+                label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -302,20 +317,22 @@ private fun Setup(
     if (isDone) return
 
     SectionTitle(stringResource(R.string.setup_title))
-    SetupStep(stringResource(R.string.setup_screen_lock), null, state.setup.hasScreenLock, onSetScreenLock)
-    RowDivider()
-    if (state.setup.hasScreenLock) {
-        SetupStep(stringResource(R.string.setup_access), null, hasAccess, onAllowAccess)
+    CardGroup {
+        SetupStep(stringResource(R.string.setup_screen_lock), null, state.setup.hasScreenLock, onSetScreenLock)
         RowDivider()
+        if (state.setup.hasScreenLock) {
+            SetupStep(stringResource(R.string.setup_access), null, hasAccess, onAllowAccess)
+            RowDivider()
+        }
+        SetupStep(stringResource(R.string.setup_apps), null, state.lockedCount > 0, onChooseApps)
+        RowDivider()
+        SetupStep(
+            stringResource(R.string.setup_camera),
+            stringResource(R.string.setup_camera_body),
+            state.setup.canUseCamera,
+            onAllowCamera
+        )
     }
-    SetupStep(stringResource(R.string.setup_apps), null, state.lockedCount > 0, onChooseApps)
-    RowDivider()
-    SetupStep(
-        stringResource(R.string.setup_camera),
-        stringResource(R.string.setup_camera_body),
-        state.setup.canUseCamera,
-        onAllowCamera
-    )
 }
 
 @Composable
@@ -333,7 +350,7 @@ private fun SetupStep(title: String, subtitle: String?, done: Boolean, onClick: 
                     .size(28.dp)
                     .clip(CircleShape)
                     .then(
-                        if (done) Modifier.background(MaterialTheme.wcmpColors.sign)
+                        if (done) Modifier.background(NeonFill)
                         else Modifier.border(2.dp, MaterialTheme.colorScheme.outline, CircleShape)
                     ),
                 contentAlignment = Alignment.Center
@@ -342,7 +359,7 @@ private fun SetupStep(title: String, subtitle: String?, done: Boolean, onClick: 
                     Icon(
                         painterResource(R.drawable.ic_check),
                         contentDescription = null,
-                        tint = MaterialTheme.wcmpColors.onSign,
+                        tint = NeonInk,
                         modifier = Modifier.size(18.dp)
                     )
                 }

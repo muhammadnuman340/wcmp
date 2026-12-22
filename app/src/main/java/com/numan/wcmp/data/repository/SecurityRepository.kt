@@ -42,6 +42,9 @@ interface SecurityRepository {
     val notificationAlertsEnabled: Flow<Boolean>
     suspend fun setNotificationAlerts(enabled: Boolean)
 
+    val welcomeSeen: Flow<Boolean>
+    suspend fun setWelcomeSeen(seen: Boolean = true)
+
     val activitySeenAt: Flow<Long>
     suspend fun setActivitySeenAt(time: Long)
 
@@ -133,6 +136,9 @@ class DefaultSecurityRepository(
 
     override val notificationAlertsEnabled: Flow<Boolean> = preferences.notificationAlertsEnabled
     override suspend fun setNotificationAlerts(enabled: Boolean) = preferences.setNotificationAlerts(enabled)
+
+    override val welcomeSeen: Flow<Boolean> = preferences.welcomeSeen
+    override suspend fun setWelcomeSeen(seen: Boolean) = preferences.setWelcomeSeen(seen)
 
     override val activitySeenAt: Flow<Long> = preferences.activitySeenAt
     override suspend fun setActivitySeenAt(time: Long) = preferences.setActivitySeenAt(time)

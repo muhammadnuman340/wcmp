@@ -1,6 +1,7 @@
 package com.numan.wcmp.feature.apps
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -21,11 +24,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -104,7 +107,7 @@ fun AppsScreen(
         }
         item(key = "filters") {
             FlowRow(
-                Modifier.padding(horizontal = ScreenEdge, vertical = 4.dp),
+                Modifier.padding(start = ScreenEdge, end = ScreenEdge, top = 4.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -152,15 +155,25 @@ fun AppsScreen(
             }
         }
         items(shown, key = { it.packageName }) { app ->
-            SwitchRow(
-                title = app.name,
-                subtitle = if (app.packageName == state.phoneApp) stringResource(R.string.apps_phone_warning) else null,
-                checked = app.isProtected,
-                onCheckedChange = { setLocked(app.packageName, it) },
-                leading = { AppIcon(app.packageName) },
-                modifier = Modifier.animateItem()
-            )
-            if (app != shown.last()) RowDivider()
+            // One card, although each line is drawn on its own
+            val top = if (app == shown.first()) 18.dp else 0.dp
+            val bottom = if (app == shown.last()) 18.dp else 0.dp
+            Column(
+                Modifier
+                    .animateItem()
+                    .padding(horizontal = ScreenEdge)
+                    .clip(RoundedCornerShape(top, top, bottom, bottom))
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+            ) {
+                SwitchRow(
+                    title = app.name,
+                    subtitle = if (app.packageName == state.phoneApp) stringResource(R.string.apps_phone_warning) else null,
+                    checked = app.isProtected,
+                    onCheckedChange = { setLocked(app.packageName, it) },
+                    leading = { AppIcon(app.packageName) }
+                )
+                if (app != shown.last()) RowDivider()
+            }
         }
     }
 }
@@ -180,7 +193,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
             }
         },
         singleLine = true,
-        shape = MaterialTheme.shapes.medium,
+        shape = CircleShape,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         modifier = Modifier
             .fillMaxWidth()
@@ -193,9 +206,10 @@ private fun LockSettingsTip(onLock: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = ScreenEdge, vertical = 12.dp)
+            .padding(start = ScreenEdge, end = ScreenEdge, bottom = 16.dp)
             .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
+            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), MaterialTheme.shapes.large)
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {

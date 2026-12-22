@@ -4,27 +4,38 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.numan.wcmp.BuildConfig
 import com.numan.wcmp.R
+import com.numan.wcmp.ui.art.Shield
+import com.numan.wcmp.ui.art.Wordmark
+import com.numan.wcmp.ui.components.CardEdge
+import com.numan.wcmp.ui.components.CardGroup
 import com.numan.wcmp.ui.components.Choice
 import com.numan.wcmp.ui.components.ConfirmDialog
+import com.numan.wcmp.ui.components.IconTile
 import com.numan.wcmp.ui.components.InfoRow
 import com.numan.wcmp.ui.components.RowDivider
 import com.numan.wcmp.ui.components.ScreenEdge
@@ -33,6 +44,8 @@ import com.numan.wcmp.ui.components.SectionTitle
 import com.numan.wcmp.ui.components.SwitchRow
 import com.numan.wcmp.ui.components.TextDialog
 import com.numan.wcmp.ui.theme.ThemeChoice
+import com.numan.wcmp.ui.theme.balanced
+import com.numan.wcmp.ui.theme.wcmpColors
 
 private enum class OpenDialog { DELETE_ALL, PRIVACY, LICENCES }
 
@@ -47,6 +60,7 @@ fun SettingsScreen(
     onDeleteAll: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = MaterialTheme.wcmpColors
     var dialog by rememberSaveable { mutableStateOf<OpenDialog?>(null) }
 
     Column(
@@ -58,33 +72,38 @@ fun SettingsScreen(
         ScreenTitle(stringResource(R.string.tab_settings))
 
         SectionTitle(stringResource(R.string.settings_photos), isFirst = true)
-        if (state.canUseCamera) {
-            SwitchRow(
-                title = stringResource(R.string.settings_take_photos),
-                subtitle = stringResource(R.string.settings_take_photos_body),
-                checked = state.takesPhotos,
-                onCheckedChange = onSetTakesPhotos
-            )
-            RowDivider()
-            InfoRow(
-                title = stringResource(R.string.settings_test_photo),
-                subtitle = stringResource(
-                    when (state.testPhoto) {
-                        TestPhoto.NONE -> R.string.settings_test_photo_body
-                        TestPhoto.TAKING -> R.string.settings_test_photo_taking
-                        TestPhoto.SAVED -> R.string.settings_test_photo_saved
-                        TestPhoto.FAILED -> R.string.settings_test_photo_failed
-                    }
-                ),
-                onClick = onTakeTestPhoto,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-            )
-        } else {
-            InfoRow(
-                title = stringResource(R.string.settings_camera_off),
-                subtitle = stringResource(R.string.settings_camera_off_body),
-                onClick = onAllowCamera
-            )
+        CardGroup {
+            if (state.canUseCamera) {
+                SwitchRow(
+                    leading = { IconTile(R.drawable.ic_camera, size = 40.dp, tint = colors.good) },
+                    title = stringResource(R.string.settings_take_photos),
+                    subtitle = stringResource(R.string.settings_take_photos_body),
+                    checked = state.takesPhotos,
+                    onCheckedChange = onSetTakesPhotos
+                )
+                RowDivider()
+                InfoRow(
+                    leading = { IconTile(R.drawable.ic_person, size = 40.dp, tint = colors.info) },
+                    title = stringResource(R.string.settings_test_photo),
+                    subtitle = stringResource(
+                        when (state.testPhoto) {
+                            TestPhoto.NONE -> R.string.settings_test_photo_body
+                            TestPhoto.TAKING -> R.string.settings_test_photo_taking
+                            TestPhoto.SAVED -> R.string.settings_test_photo_saved
+                            TestPhoto.FAILED -> R.string.settings_test_photo_failed
+                        }
+                    ),
+                    onClick = onTakeTestPhoto,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            } else {
+                InfoRow(
+                    leading = { IconTile(R.drawable.ic_camera, size = 40.dp, tint = colors.warning) },
+                    title = stringResource(R.string.settings_camera_off),
+                    subtitle = stringResource(R.string.settings_camera_off_body),
+                    onClick = onAllowCamera
+                )
+            }
         }
 
         SectionTitle(stringResource(R.string.settings_look))
@@ -109,34 +128,45 @@ fun SettingsScreen(
         }
 
         SectionTitle(stringResource(R.string.settings_your_data))
-        InfoRow(
-            title = stringResource(R.string.settings_delete_all),
-            subtitle = stringResource(R.string.settings_delete_all_body),
-            titleColor = MaterialTheme.colorScheme.error,
-            onClick = { dialog = OpenDialog.DELETE_ALL }
-        )
-        RowDivider()
-        InfoRow(
-            title = stringResource(R.string.privacy_policy_title),
-            onClick = { dialog = OpenDialog.PRIVACY }
-        )
-        RowDivider()
-        InfoRow(
-            title = stringResource(R.string.settings_accessibility),
-            subtitle = stringResource(R.string.settings_accessibility_body),
-            onClick = onOpenAccessibility
-        )
+        CardGroup {
+            InfoRow(
+                leading = { IconTile(R.drawable.ic_trash, size = 40.dp, tint = colors.bad) },
+                    title = stringResource(R.string.settings_delete_all),
+                subtitle = stringResource(R.string.settings_delete_all_body),
+                titleColor = MaterialTheme.colorScheme.error,
+                onClick = { dialog = OpenDialog.DELETE_ALL }
+            )
+            RowDivider()
+            InfoRow(
+                leading = { IconTile(R.drawable.ic_file_text, size = 40.dp, tint = colors.info) },
+                    title = stringResource(R.string.privacy_policy_title),
+                onClick = { dialog = OpenDialog.PRIVACY }
+            )
+            RowDivider()
+            InfoRow(
+                leading = { IconTile(R.drawable.ic_accessibility, size = 40.dp, tint = colors.other) },
+                    title = stringResource(R.string.settings_accessibility),
+                subtitle = stringResource(R.string.settings_accessibility_body),
+                onClick = onOpenAccessibility
+            )
+        }
 
         SectionTitle(stringResource(R.string.settings_about))
-        InfoRow(
-            title = stringResource(R.string.settings_version),
-            subtitle = BuildConfig.VERSION_NAME
-        )
-        RowDivider()
-        InfoRow(
-            title = stringResource(R.string.settings_licences),
-            onClick = { dialog = OpenDialog.LICENCES }
-        )
+        CardGroup {
+            About()
+            RowDivider()
+            InfoRow(
+                leading = { IconTile(R.drawable.ic_info, size = 40.dp, tint = colors.info) },
+                    title = stringResource(R.string.settings_version),
+                subtitle = BuildConfig.VERSION_NAME
+            )
+            RowDivider()
+            InfoRow(
+                leading = { IconTile(R.drawable.ic_licence, size = 40.dp, tint = colors.other) },
+                    title = stringResource(R.string.settings_licences),
+                onClick = { dialog = OpenDialog.LICENCES }
+            )
+        }
     }
 
     when (dialog) {
@@ -163,5 +193,31 @@ fun SettingsScreen(
             TextDialog(stringResource(R.string.settings_licences), text, onDismiss = { dialog = null })
         }
         null -> Unit
+    }
+}
+
+@Composable
+private fun About() {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = CardEdge, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Shield(Modifier.width(120.dp))
+        Wordmark(28.dp, onDark = MaterialTheme.colorScheme.background.luminance() < 0.5f)
+        Text(stringResource(R.string.full_name), style = MaterialTheme.typography.titleMedium)
+        Text(
+            stringResource(R.string.about_private),
+            style = MaterialTheme.typography.bodyMedium.balanced,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            stringResource(R.string.about_maker),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

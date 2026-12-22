@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.numan.wcmp.R
 import com.numan.wcmp.ui.components.MaxContentWidth
+import com.numan.wcmp.ui.theme.wcmpColors
 
 /** Tabs along the bottom on a phone, down the side on anything wider. */
 @Composable
@@ -89,7 +90,7 @@ private fun BottomTabs(selected: Tab, onSelect: (Tab) -> Unit, newInActivity: In
                 label = { TabLabel(tab) },
                 colors = NavigationBarItemDefaults.colors(
                     selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
                     indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                     unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -114,7 +115,7 @@ private fun SideTabs(selected: Tab, onSelect: (Tab) -> Unit, newInActivity: Int)
                 modifier = Modifier.padding(vertical = 4.dp),
                 colors = NavigationRailItemDefaults.colors(
                     selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
                     indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                     unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -143,8 +144,8 @@ private fun TabIcon(tab: Tab, newCount: Int) {
     BadgedBox(
         badge = {
             Badge(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
+                containerColor = MaterialTheme.wcmpColors.bad,
+                contentColor = MaterialTheme.colorScheme.onError,
                 // Beside the icon, not on top of it
                 modifier = Modifier
                     .offset(x = 8.dp, y = (-3).dp)

@@ -13,7 +13,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
-private val LocalWcmpColors = staticCompositionLocalOf { LightWcmpColors }
+private val LocalWcmpColors = staticCompositionLocalOf { DarkWcmpColors }
 
 val MaterialTheme.wcmpColors: WcmpColors
     @Composable get() = LocalWcmpColors.current
@@ -22,8 +22,8 @@ private val WcmpShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
     small = RoundedCornerShape(10.dp),
     medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(20.dp)
+    large = RoundedCornerShape(18.dp),
+    extraLarge = RoundedCornerShape(24.dp)
 )
 
 @Composable

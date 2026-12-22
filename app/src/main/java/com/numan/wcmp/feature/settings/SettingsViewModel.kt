@@ -27,7 +27,7 @@ enum class TestPhoto { NONE, TAKING, SAVED, FAILED }
 data class SettingsUiState(
     val takesPhotos: Boolean = true,
     val canUseCamera: Boolean = true,
-    val theme: ThemeChoice = ThemeChoice.SYSTEM,
+    val theme: ThemeChoice = ThemeChoice.DARK,
     val testPhoto: TestPhoto = TestPhoto.NONE
 )
 

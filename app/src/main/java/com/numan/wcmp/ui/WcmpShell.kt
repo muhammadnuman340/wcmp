@@ -213,6 +213,7 @@ fun WcmpShell() {
                                         onChooseApps = { tab = Tab.APPS },
                                         onOpenAttempt = { openAttemptId = it.id },
                                         onOpenActivity = { tab = Tab.ACTIVITY },
+                                        onOpenSettings = { tab = Tab.SETTINGS },
                                         // Only once they have been to Android settings and it is still off
                                         onAccessHelp = if (hasAskedForAccess && canBeBlocked) {
                                             { showAccessHelp = true }
@@ -276,7 +277,7 @@ fun WcmpShell() {
             title = stringResource(R.string.access_help_title),
             body = stringResource(R.string.access_help_body),
             confirm = stringResource(R.string.open_app_info),
-            confirmColor = MaterialTheme.colorScheme.onSurface,
+            confirmColor = MaterialTheme.colorScheme.primary,
             onConfirm = {
                 showAccessHelp = false
                 PhoneAccess.openAppSettings(context)

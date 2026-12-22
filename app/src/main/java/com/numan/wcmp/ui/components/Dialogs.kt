@@ -61,7 +61,7 @@ fun AccessibilityDisclosureDialog(onAgree: () -> Unit, onDecline: () -> Unit) {
         body = stringResource(R.string.accessibility_disclosure_body),
         confirm = stringResource(R.string.accessibility_disclosure_agree),
         dismiss = stringResource(R.string.accessibility_disclosure_decline),
-        confirmColor = MaterialTheme.colorScheme.onSurface,
+        confirmColor = MaterialTheme.colorScheme.primary,
         closeOnOutsideTap = false,
         onConfirm = onAgree,
         onDismiss = onDecline

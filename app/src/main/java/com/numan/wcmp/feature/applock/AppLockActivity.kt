@@ -47,7 +47,7 @@ class AppLockActivity : FragmentActivity() {
 
         val images = DeviceImageSource(applicationContext, WcmpRepositoryProvider.getPhotoStore(this))
         setContent {
-            WcmpThemeFromSettings {
+            WcmpThemeFromSettings(alwaysDark = true) {
                 CompositionLocalProvider(LocalImageSource provides images) {
                     AppLockScreen(
                         appName = lockedName,

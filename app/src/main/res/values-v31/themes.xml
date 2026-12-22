@@ -2,6 +2,6 @@
 <resources>
     <style name="Theme.WCMP" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/window_background</item>
-        <item name="android:windowSplashScreenBackground">@color/sign</item>
+        <item name="android:windowSplashScreenBackground">@color/window_background</item>
     </style>
 </resources>

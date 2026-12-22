@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="window_background">#FFFFFF</color>
-    <color name="sign">#FFC414</color>
+    <!-- The first thing drawn is always the dark opening screen, in the light look too -->
+    <color name="window_background">#020604</color>
 </resources>

@@ -62,6 +62,7 @@ class LockedAppFlowTest {
     fun startLocked() {
         lock.lock()
         phoneHasScreenLock(true)
+        runBlocking { WcmpRepositoryProvider.getSecurityRepository(context).setWelcomeSeen() }
         // Android grants this one at install. Robolectric does not.
         shadowOf(context as Application).grantPermissions(Manifest.permission.HIDE_OVERLAY_WINDOWS)
         shadowOf(context.getSystemService(PowerManager::class.java)).turnScreenOn(true)
@@ -132,6 +133,23 @@ class LockedAppFlowTest {
                     waitFor(content)
                 }
         }
+    }
+
+    @Test
+    fun `the welcome comes after unlocking, once`() {
+        val settings = WcmpRepositoryProvider.getSecurityRepository(context)
+        runBlocking { settings.setWelcomeSeen(false) }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            waitFor("WCMP is locked")
+            compose.onNodeWithText("Know who checked your phone").assertDoesNotExist()
+            scenario.onActivity { lock.unlock() }
+            waitFor("Know who checked your phone")
+            compose.onNodeWithText("Next").performClick()
+            waitFor("See who it was")
+            compose.onNodeWithText("Skip").performClick()
+            waitFor("Your apps are not locked")
+        }
+        assertTrue(runBlocking { settings.welcomeSeen.first() })
     }
 
     @Test

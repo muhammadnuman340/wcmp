@@ -11,9 +11,12 @@ import com.numan.wcmp.ui.theme.ThemeChoice
 import com.numan.wcmp.ui.theme.WcmpTheme
 import kotlinx.coroutines.flow.map
 
-/** Applies the look chosen in Settings. Draws nothing until it is known, to avoid a flash of the wrong one. */
+/**
+ * Applies the look chosen in Settings. Lock screens and the welcome are [alwaysDark].
+ * Draws nothing until it is known, to avoid a flash of the wrong one.
+ */
 @Composable
-fun WcmpThemeFromSettings(content: @Composable () -> Unit) {
+fun WcmpThemeFromSettings(alwaysDark: Boolean = false, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val choice by remember {
         WcmpRepositoryProvider.getSecurityRepository(context).theme.map { ThemeChoice.fromKey(it) }
@@ -24,5 +27,5 @@ fun WcmpThemeFromSettings(content: @Composable () -> Unit) {
         ThemeChoice.LIGHT -> false
         ThemeChoice.DARK -> true
     }
-    WcmpTheme(isDark, content)
+    WcmpTheme(isDark || alwaysDark, content)
 }

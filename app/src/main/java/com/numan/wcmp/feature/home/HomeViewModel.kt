@@ -42,7 +42,9 @@ data class HomeUiState(
     val setup: PhoneSetup = PhoneSetup(hasScreenLock = true, canUseCamera = true),
     val latest: Attempt? = null,
     val newCount: Int = 0,
-    val week: List<DayTries> = emptyList()
+    val week: List<DayTries> = emptyList(),
+    val photoCount: Int = 0,
+    val takesPhotos: Boolean = true
 ) {
     val lockedCount: Int get() = lockedApps.size
 }
@@ -76,9 +78,11 @@ class HomeViewModel(
         apps.observeProtectedAppsOnly().map { list ->
             list.sortedBy { it.name.lowercase() }.map { it.packageName }
         },
-        combine(observeAttempts(security, apps), security.activitySeenAt, ::Pair),
+        combine(
+            observeAttempts(security, apps), security.activitySeenAt, security.cameraEvidenceEnabled, ::Triple
+        ),
         setup
-    ) { isTurnedOn, engineState, lockedApps, (attempts, seenAt), setup ->
+    ) { isTurnedOn, engineState, lockedApps, (attempts, seenAt, takesPhotos), setup ->
         if (isTurnedOn && engineState == SecurityEngineState.STARTING) return@combine null
         HomeUiState(
             status = lockStatus(isTurnedOn, engineState, lockedApps.size, setup.hasScreenLock),
@@ -86,7 +90,9 @@ class HomeViewModel(
             setup = setup,
             latest = attempts.firstOrNull { it.isSuspicious },
             newCount = attempts.countNew(seenAt),
-            week = attempts.lastSevenDays()
+            week = attempts.lastSevenDays(),
+            photoCount = attempts.count { it.photoId != null },
+            takesPhotos = takesPhotos
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 

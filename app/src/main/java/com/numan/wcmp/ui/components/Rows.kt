@@ -1,9 +1,12 @@
 package com.numan.wcmp.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -19,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -28,7 +32,25 @@ import androidx.compose.ui.unit.dp
 import com.numan.wcmp.R
 
 /** Space between the screen edge and its content. */
-val ScreenEdge = 20.dp
+val ScreenEdge = 18.dp
+
+/** Space between the edge of a card and what is in it. */
+val CardEdge = 16.dp
+
+/** A group of lines that belong together. */
+@Composable
+fun CardGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val shape = MaterialTheme.shapes.large
+    Column(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = ScreenEdge)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+        content = content
+    )
+}
 
 /** Lines stop growing past this on tablets, so text stays comfortable to read. */
 val MaxContentWidth = 640.dp
@@ -54,7 +76,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, isFirst: Boolean =
         color = MaterialTheme.colorScheme.onBackground,
         modifier = modifier
             .padding(horizontal = ScreenEdge)
-            .padding(top = if (isFirst) 4.dp else 28.dp, bottom = 6.dp)
+            .padding(top = if (isFirst) 4.dp else 28.dp, bottom = 10.dp)
             .semantics { heading() }
     )
 }
@@ -62,7 +84,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, isFirst: Boolean =
 @Composable
 fun RowDivider(modifier: Modifier = Modifier) {
     HorizontalDivider(
-        modifier = modifier.padding(horizontal = ScreenEdge),
+        modifier = modifier.padding(horizontal = CardEdge),
         color = MaterialTheme.colorScheme.outlineVariant
     )
 }
@@ -88,7 +110,7 @@ fun InfoRow(
                 else Modifier.semantics(mergeDescendants = true) {}
             )
             .heightIn(min = 64.dp)
-            .padding(horizontal = ScreenEdge, vertical = 12.dp),
+            .padding(horizontal = CardEdge, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -116,7 +138,7 @@ fun SwitchRow(
             .fillMaxWidth()
             .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
             .heightIn(min = 64.dp)
-            .padding(horizontal = ScreenEdge, vertical = 10.dp),
+            .padding(horizontal = CardEdge, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -126,12 +148,10 @@ fun SwitchRow(
             checked = checked,
             onCheckedChange = null,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = MaterialTheme.colorScheme.primaryContainer
-                    .takeIf { MaterialTheme.colorScheme.primary != it }
-                    ?: MaterialTheme.colorScheme.onPrimary,
+                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
                 checkedTrackColor = MaterialTheme.colorScheme.primary,
                 uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-                uncheckedTrackColor = MaterialTheme.colorScheme.surface,
+                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainer,
                 uncheckedBorderColor = MaterialTheme.colorScheme.outline
             )
         )

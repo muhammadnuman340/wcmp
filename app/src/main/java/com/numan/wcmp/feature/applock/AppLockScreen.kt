@@ -3,6 +3,7 @@ package com.numan.wcmp.feature.applock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,29 +11,34 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.numan.wcmp.R
+import com.numan.wcmp.ui.art.Backdrop
+import com.numan.wcmp.ui.art.Shield
+import com.numan.wcmp.ui.art.Wordmark
 import com.numan.wcmp.ui.components.AppIcon
 import com.numan.wcmp.ui.components.FilledButton
 import com.numan.wcmp.ui.components.LineButton
-import com.numan.wcmp.ui.components.MaxContentWidth
-import com.numan.wcmp.ui.theme.SignInk
-import com.numan.wcmp.ui.theme.wcmpColors
+import com.numan.wcmp.ui.theme.Ground
+import com.numan.wcmp.ui.theme.balanced
 
 enum class LockPrompt {
     /** Waiting for the owner. */
@@ -48,7 +54,7 @@ enum class LockPrompt {
     NO_SCREEN_LOCK
 }
 
-/** The full-screen signboard shown over a locked app, and over WCMP itself. */
+/** Covers a locked app, and WCMP itself, until the owner has unlocked it. */
 @Composable
 fun AppLockScreen(
     appName: String,
@@ -60,75 +66,150 @@ fun AppLockScreen(
     /** The app behind this screen. Null when WCMP itself is locked. */
     packageName: String? = null
 ) {
-    val colors = MaterialTheme.wcmpColors
-    Box(
-        modifier
-            .fillMaxSize()
-            .background(colors.lockGround)
-            .safeDrawingPadding(),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(
+    val isWcmp = packageName == null
+    Backdrop(modifier, showHorizon = isWcmp) {
+        BoxWithConstraints(
             Modifier
-                .widthIn(max = MaxContentWidth)
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 28.dp, vertical = 32.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+                .safeDrawingPadding(),
+            contentAlignment = Alignment.Center
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_lock),
-                    contentDescription = null,
-                    tint = colors.lockTitle,
-                    modifier = Modifier.size(44.dp)
-                )
-                if (packageName != null) AppIcon(packageName, size = 52.dp, showStandIn = false)
+            val isLow = maxHeight < 480.dp && maxWidth > maxHeight
+            // Large text needs the room more than the shield does
+            val shieldWidth = when {
+                isLow -> 190.dp
+                LocalDensity.current.fontScale > 1.3f || maxHeight < 640.dp -> 150.dp
+                else -> 252.dp
             }
-            Column(
-                Modifier.padding(vertical = 40.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Text(
-                    stringResource(R.string.lock_title, appName),
-                    style = MaterialTheme.typography.displayLarge,
-                    color = colors.lockTitle,
-                    modifier = Modifier.semantics { heading() }
-                )
-                Text(
-                    stringResource(
-                        when (prompt) {
-                            LockPrompt.WAITING -> R.string.lock_waiting
-                            LockPrompt.NO_MATCH -> R.string.lock_no_match
-                            LockPrompt.PROBLEM -> R.string.lock_problem
-                            LockPrompt.NO_SCREEN_LOCK -> R.string.lock_no_screen_lock
-                        }
-                    ),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = colors.onLockGround,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val needsScreenLock = prompt == LockPrompt.NO_SCREEN_LOCK
-                FilledButton(
-                    text = stringResource(if (needsScreenLock) R.string.set_screen_lock else R.string.unlock),
-                    onClick = if (needsScreenLock) onOpenSettings else onUnlock,
-                    // Ink on the yellow board by day, yellow on navy by night
-                    container = if (colors.lockGround == colors.sign) SignInk else colors.sign,
-                    content = if (colors.lockGround == colors.sign) colors.sign else SignInk,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                LineButton(
-                    text = stringResource(R.string.go_back),
-                    onClick = onLeave,
-                    color = colors.onLockGround,
-                    modifier = Modifier.fillMaxWidth()
-                )
+            if (isLow) {
+                Row(
+                    Modifier
+                        .widthIn(max = 760.dp)
+                        .padding(horizontal = 28.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(28.dp)
+                ) {
+                    Picture(packageName, shieldWidth)
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                            .padding(vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(20.dp)
+                    ) {
+                        Words(appName, prompt)
+                        Actions(prompt, onUnlock, onLeave, onOpenSettings)
+                    }
+                }
+            } else {
+                Column(
+                    Modifier
+                        .widthIn(max = 480.dp)
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 28.dp)
+                        .padding(top = if (maxHeight < 640.dp) 20.dp else 56.dp, bottom = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(22.dp)
+                    ) {
+                        Picture(packageName, shieldWidth)
+                        if (isWcmp) Name()
+                        Words(appName, prompt)
+                    }
+                    Box(Modifier.padding(top = 28.dp)) { Actions(prompt, onUnlock, onLeave, onOpenSettings) }
+                }
             }
         }
+    }
+}
+
+/** The shield, holding the icon of the app it is guarding. */
+@Composable
+private fun Picture(packageName: String?, width: Dp) {
+    Box {
+        Shield(Modifier.width(width), drawsIn = packageName == null, showsLock = packageName == null)
+        if (packageName != null) {
+            AppIcon(
+                packageName,
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = width * 0.29f),
+                size = width * 0.24f,
+                showStandIn = false
+            )
+        }
+    }
+}
+
+@Composable
+private fun Name() {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Wordmark(46.dp)
+        Text(
+            stringResource(R.string.full_name),
+            style = MaterialTheme.typography.titleLarge.balanced,
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun Words(appName: String, prompt: LockPrompt) {
+    Column(
+        Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            stringResource(R.string.lock_title, appName),
+            style = MaterialTheme.typography.headlineMedium.balanced,
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { heading() }
+        )
+        Text(
+            stringResource(
+                when (prompt) {
+                    LockPrompt.WAITING -> R.string.lock_waiting
+                    LockPrompt.NO_MATCH -> R.string.lock_no_match
+                    LockPrompt.PROBLEM -> R.string.lock_problem
+                    LockPrompt.NO_SCREEN_LOCK -> R.string.lock_no_screen_lock
+                }
+            ),
+            style = MaterialTheme.typography.bodyLarge.balanced,
+            color = if (prompt == LockPrompt.NO_MATCH) MaterialTheme.colorScheme.error
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }
+        )
+    }
+}
+
+@Composable
+private fun Actions(prompt: LockPrompt, onUnlock: () -> Unit, onLeave: () -> Unit, onOpenSettings: () -> Unit) {
+    val needsScreenLock = prompt == LockPrompt.NO_SCREEN_LOCK
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        FilledButton(
+            text = stringResource(if (needsScreenLock) R.string.set_screen_lock else R.string.unlock),
+            onClick = if (needsScreenLock) onOpenSettings else onUnlock,
+            modifier = Modifier.fillMaxWidth()
+        )
+        LineButton(
+            text = stringResource(R.string.go_back),
+            onClick = onLeave,
+            line = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .fillMaxWidth()
+                // Keeps the words readable where the horizon runs behind them
+                .background(Ground.copy(alpha = 0.72f), CircleShape)
+        )
     }
 }
