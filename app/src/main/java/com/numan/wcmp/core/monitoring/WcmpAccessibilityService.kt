@@ -61,6 +61,10 @@ class WcmpAccessibilityService : AccessibilityService() {
     private fun isIgnored(packageName: String, className: String?): Boolean {
         if (packageName in ignoredSystemPackages) return true
 
+        // Many home screens have a page of the Google app beside them, which announces itself each time
+        // the home screen opens. The Google app itself comes with the name of one of its own screens
+        if (packageName == GOOGLE_APP && className?.startsWith("android.") == true) return true
+
         // A keyboard opening on top of an app does not mean the user left it
         val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
         if (imm?.enabledInputMethodList?.any { it.packageName == packageName } == true) return true
@@ -94,5 +98,9 @@ class WcmpAccessibilityService : AccessibilityService() {
             isReceiverRegistered = false
         }
         AccessibilityForegroundMonitor.onServiceDisconnected()
+    }
+
+    private companion object {
+        const val GOOGLE_APP = "com.google.android.googlequicksearchbox"
     }
 }

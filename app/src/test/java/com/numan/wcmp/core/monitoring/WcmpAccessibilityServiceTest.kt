@@ -3,10 +3,12 @@ package com.numan.wcmp.core.monitoring
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.view.accessibility.AccessibilityEvent
 import androidx.test.core.app.ApplicationProvider
 import com.numan.wcmp.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -15,8 +17,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 import org.xmlpull.v1.XmlPullParser
+import java.io.File
 
-/** What Android is asked to report. Both faults were found on virtual phones. */
+/** What Android is asked to report. These faults were found on virtual phones. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class WcmpAccessibilityServiceTest {
@@ -36,6 +39,38 @@ class WcmpAccessibilityServiceTest {
         } finally {
             service.destroy()
         }
+    }
+
+    @Test
+    fun `the Google page beside the home screen is not the Google app`() {
+        val service = Robolectric.buildService(WcmpAccessibilityService::class.java).create().get()
+        fun open(packageName: String, className: String) = service.onAccessibilityEvent(
+            AccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED).apply {
+                this.packageName = packageName
+                this.className = className
+            }
+        )
+        val google = "com.google.android.googlequicksearchbox"
+        AccessibilityForegroundMonitor.start()
+        AccessibilityForegroundMonitor.onServiceConnected()
+        try {
+            open("com.home", "com.home.Main")
+            open(google, "android.widget.FrameLayout")
+            assertEquals("com.home", AccessibilityForegroundMonitor.foregroundApp.value?.packageName)
+            open(google, "$google.SearchActivity")
+            assertEquals(google, AccessibilityForegroundMonitor.foregroundApp.value?.packageName)
+        } finally {
+            AccessibilityForegroundMonitor.onServiceDisconnected()
+            AccessibilityForegroundMonitor.stop()
+        }
+    }
+
+    /** Android 11 and later hide every app that the manifest does not ask for. */
+    @Test
+    fun `the home screen can be told from other apps`() {
+        val manifest = File("src/main/AndroidManifest.xml").readText()
+        val queries = manifest.substringAfter("<queries>").substringBefore("</queries>")
+        assertTrue("android.intent.category.HOME" in queries)
     }
 
     /** Above 0, Android keeps only the last of the apps that open within that time. */

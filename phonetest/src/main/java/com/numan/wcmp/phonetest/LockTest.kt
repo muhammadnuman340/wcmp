@@ -196,11 +196,7 @@ class LockTest {
 
     private fun lockSettings(on: Boolean) {
         Phone.openTab("Apps")
-        // The search is still there from the last time
-        if (sees(By.desc("Clear search"), 1)) tap(By.desc("Clear search"))
-        tap(textWith("Search apps"), 3)
-        Phone.shell("input text Settings")
-        SystemClock.sleep(800)
+        Phone.searchApps("Settings")
         // The row, not the search field above it or the tab below it
         val rows = device.findObjects(text("Settings")).filter { it.className != "android.widget.EditText" }
         rows.minByOrNull { it.visibleBounds.top }!!.click()
@@ -276,6 +272,7 @@ class LockTest {
         report = report.lines().distinct().joinToString("\n")
         fact("Report: " + report.lines().filter { "opened" in it || "locked" in it })
         assertTrue("The unlock is missing\n$report", "Phone unlocked" in report)
+        assertFalse("Going home is not opening an app\n$report", "Google opened" in report)
         assertTrue("Settings is missing\n$report", "Settings opened" in report)
         assertTrue("The locked app is missing\n$report", "Secret notes stayed locked" in report)
     }

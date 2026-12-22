@@ -16,10 +16,10 @@ class PhoneRule : TestWatcher() {
         InstrumentationRegistry.getInstrumentation()
             .getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
             .setOnAccessibilityEventListener {
-            if (it.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-                Log.i("PhoneTest", "EVENT ${it.eventTime} ${it.packageName} ${it.className}")
+                if (it.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                    Log.i("PhoneTest", "EVENT ${it.eventTime} ${it.packageName} ${it.className}")
+                }
             }
-        }
         Phone.home()
     }
 

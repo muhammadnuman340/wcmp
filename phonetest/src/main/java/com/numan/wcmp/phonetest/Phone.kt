@@ -221,10 +221,15 @@ object Phone {
     }
 
     fun lockNotes() {
-        tap(textWith("Search apps"))
-        shell("input text Secret")
+        searchApps("Secret")
         tap(text("Secret notes"))
         find(text("Locked (1)"))
+    }
+
+    /** Fills it in as a whole. Keys typed while the keyboard is still opening can get lost. */
+    fun searchApps(name: String) {
+        find(By.clazz("android.widget.EditText")).text = name
+        SystemClock.sleep(800)
     }
 
     // The locked app
