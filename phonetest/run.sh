@@ -6,10 +6,14 @@ TEST=com.numan.wcmp.phonetest
 mkdir -p "$OUT"
 BIN="$ANDROID_HOME/cmdline-tools/latest/bin"
 export PATH="$BIN:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+# Both tools have to look in the same place, and on GitHub they otherwise don't
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 IMAGE="system-images;android-$API;google_apis;x86_64"
 
 yes | sdkmanager --install "$IMAGE" emulator platform-tools > "$OUT/sdk.log" 2>&1
 echo no | avdmanager create avd --force --name phone --package "$IMAGE" --device pixel_5 >> "$OUT/sdk.log" 2>&1
+emulator -list-avds | grep -qx phone || { echo "The virtual phone was not made"; tail -20 "$OUT/sdk.log"; exit 2; }
 emulator -avd phone -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim \
   -camera-front emulated -camera-back emulated -memory 4096 > "$OUT/emulator.log" 2>&1 &
 
