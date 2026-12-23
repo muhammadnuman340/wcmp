@@ -32,10 +32,15 @@ wait_for_phone() {
 restart_phone() {
   # Gone once the phone has started again
   adb shell setprop debug.wcmp.before yes
-  adb shell svc power reboot
-  for _ in $(seq 1 60); do
-    sleep 2
-    [ "$(timeout 10 adb shell 'echo is-$(getprop debug.wcmp.before)' 2>/dev/null | tr -d '\r')" = "is-" ] && return 0
+  # The first does nothing on Android 10
+  for ask in "svc power reboot" "am start -a android.intent.action.REBOOT"; do
+    echo "Asking for a restart: $ask"
+    timeout 30 adb shell "$ask"
+    for _ in $(seq 1 25); do
+      sleep 2
+      [ "$(timeout 10 adb shell 'echo is-$(getprop debug.wcmp.before)' 2>/dev/null | tr -d '\r')" = "is-" ] && return 0
+    done
+    adb logcat -d -t 4000 | grep -iE "shutdown|reboot|svc" | tail -n 8
   done
   echo "The phone did not restart by itself"; adb reboot; sleep 5
 }

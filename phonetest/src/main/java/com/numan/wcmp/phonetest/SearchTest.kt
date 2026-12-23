@@ -4,7 +4,6 @@ import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
 import com.numan.wcmp.phonetest.Phone.back
-import com.numan.wcmp.phonetest.Phone.device
 import com.numan.wcmp.phonetest.Phone.fact
 import com.numan.wcmp.phonetest.Phone.find
 import com.numan.wcmp.phonetest.Phone.front
@@ -92,10 +91,28 @@ class SearchTest {
         find(text("Nothing found"))
         tap(text("Start again"))
         find(count)
-        // Straight to the entry, and back to the search
-        device.findObjects(textWith("Secret notes")).minByOrNull { it.visibleBounds.top }!!.click()
-        find(text("When"))
+        // To an entry, and back to the search
+        scrollTo(text("Left Secret notes without unlocking it")).click()
+        scrollTo(text("Delete"))
         back()
+        find(By.clazz("android.widget.EditText"))
+        scrollTo(count)
+    }
+
+    @Test
+    fun aWeekAndAMonthOpenAsAReport() {
+        leaveATry()
+        openTab("Home")
+        scrollTo(textWith("that didn't get in.")).click()
         find(count)
+        fact("The week as a report:\n" + Phone.screenText())
+        back()
+        scrollTo(textWith("that didn't get in."))
+
+        openTab("Activity")
+        tap(text("Reports"))
+        tap(text("Last 30 days"))
+        find(count)
+        fact("The month as a report:\n" + Phone.screenText())
     }
 }

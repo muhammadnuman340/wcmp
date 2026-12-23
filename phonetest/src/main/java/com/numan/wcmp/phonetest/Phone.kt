@@ -192,12 +192,20 @@ object Phone {
         get() = InstrumentationRegistry.getInstrumentation().context
             .getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
+    private fun phoneKey(name: Any): BySelector = By.res("com.android.systemui:id/key$name")
+
     /** Enters it on the phone's own lock screen, right or wrong. */
     fun tryPinOnThePhone(pin: String) {
         shell("wm dismiss-keyguard")
-        SystemClock.sleep(1500)
-        shell("input text $pin")
-        shell("input keyevent ${KeyEvent.KEYCODE_ENTER}")
+        SystemClock.sleep(1000)
+        if (sees(phoneKey(pin.first()), 3)) {
+            // Android 14 doesn't hear a keyboard any more after a wrong PIN, only its own keys
+            pin.forEach { tap(phoneKey(it), 3) }
+            tap(phoneKey("_enter"), 3)
+        } else {
+            shell("input text $pin")
+            shell("input keyevent ${KeyEvent.KEYCODE_ENTER}")
+        }
         SystemClock.sleep(300)
     }
 
@@ -239,6 +247,8 @@ object Phone {
                 sees(text("Close")) -> tap(text("Close"))
                 sees(text("Settings")) && sees(text("Activity")) && sees(text("Home")) -> return
                 sees(text("Unlock")) -> tap(text("Unlock"))
+                // A locked app that was still opening came in between, and led here
+                "auncher" in front() -> shell("am start -W -n $WCMP/.MainActivity")
             }
             SystemClock.sleep(300)
         }
@@ -260,7 +270,12 @@ object Phone {
         if (!isAccessRunning) setAccess(true)
         shell("pm grant $WCMP android.permission.CAMERA")
         openTab("Apps")
-        if (!sees(text("Locked (1)"), 3)) lockNotes()
+        when {
+            sees(text("Locked (1)"), 3) -> Unit
+            sees(text("Locked (0)")) -> lockNotes()
+            // A test that failed left another app locked. Tapping the notes would now take their lock away
+            else -> fact("Not only the notes are locked")
+        }
         home()
     }
 

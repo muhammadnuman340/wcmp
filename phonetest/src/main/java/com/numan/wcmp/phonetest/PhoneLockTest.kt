@@ -16,6 +16,7 @@ import com.numan.wcmp.phonetest.Phone.setUpWcmp
 import com.numan.wcmp.phonetest.Phone.shell
 import com.numan.wcmp.phonetest.Phone.tap
 import com.numan.wcmp.phonetest.Phone.text
+import com.numan.wcmp.phonetest.Phone.textWith
 import com.numan.wcmp.phonetest.Phone.tryPinOnThePhone
 import com.numan.wcmp.phonetest.Phone.waitUntil
 import com.numan.wcmp.phonetest.Phone.wakeAndUnlock
@@ -114,6 +115,32 @@ class PhoneLockTest {
         find(By.text(Pattern.compile("3(, the last one at .*)?")))
         assertTrue("There is no photo", hasPhoto)
         assertTrue("WCMP didn't say that it took a photo", saidSo)
+    }
+
+    @Test
+    fun t3b_theOwnerCanHaveAPhotoOfTheFirstOne() {
+        fun choose(tries: String) {
+            openTab("Settings")
+            scrollTo(text("Take it after")).click()
+            find(textWith("The first one is often your own."))
+            // Only one of them is on the screen twice: the choice that is already made
+            tap(text(tries))
+            Phone.home()
+        }
+        val before = countEntries()
+        choose("1 wrong try")
+        try {
+            lockPhone()
+            tryPinOnThePhone("9999")
+            assertTrue("No photo of the first wrong PIN", sees(photoScreen, 8))
+            waitUntil("the phone's lock coming back", 12) { !sees(photoScreen) }
+            assertTrue("The photo screen opened the phone", isPhoneLocked)
+            wakeAndUnlock()
+            assertEquals("It was not kept", before + 1, countEntries())
+        } finally {
+            if (isPhoneLocked) wakeAndUnlock()
+            choose("2 wrong tries")
+        }
     }
 
     /** The same PIN opens a locked app, and a wrong one there has an entry of its own. */
