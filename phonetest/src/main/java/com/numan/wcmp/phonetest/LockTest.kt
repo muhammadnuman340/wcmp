@@ -217,6 +217,23 @@ class LockTest {
         assertCovered("a PIN that led to the home screen")
     }
 
+    /** Found here: Android 14 can tell the lock so late about Home that it sent them away again. */
+    @Test
+    fun openingItAgainRightAfterPressingHomeAsksAgain() {
+        listOf(200L, 700L).forEach { wait ->
+            openNotes()
+            waitForLock()
+            asksForPin(5)
+            device.pressHome()
+            SystemClock.sleep(wait)
+            openNotes()
+            assertCovered("pressing Home and opening it again after $wait ms", forSeconds = 6)
+            assertTrue("The lock went away by itself. In front: ${front()}", asksForPin(3) || sees(text("Unlock")))
+            home()
+            SystemClock.sleep(3000)
+        }
+    }
+
     /** Found here: a PIN that was entered while the lock was hidden opened the app much later. */
     @Test
     fun aPinEnteredEarlierDoesNotOpenItLater() {
