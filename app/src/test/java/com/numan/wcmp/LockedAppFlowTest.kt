@@ -10,6 +10,7 @@ import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
@@ -698,10 +699,10 @@ class LockedAppFlowTest {
         return job
     }
 
-    /** WCMP can't close that screen, and the PIN entered there would go nowhere. */
+    /** WCMP can't close that screen, and a new question before it is gone would be lost. */
     @Test
     @Config(sdk = [29], shadows = [AndroidWcmpAuthenticatorTest.Phone::class])
-    fun `on Android 10 the PIN screen still counts after the screen was off`() {
+    fun `on Android 10 WCMP waits for the PIN screen after the screen was off`() {
         phoneHasFingerprint(false)
 
         fun <A : FragmentActivity> check(scenario: ActivityScenario<A>, title: String) {
@@ -718,6 +719,37 @@ class LockedAppFlowTest {
         ActivityScenario.launch(MainActivity::class.java).use { check(it, "WCMP is locked") }
         ActivityScenario.launch<AppLockActivity>(lockIntent("com.chat", "Messages"))
             .use { check(it, "Messages is locked") }
+    }
+
+    /** Going elsewhere closes the question. Whoever comes back should not have to look for a button. */
+    @Test
+    @Config(shadows = [AndroidWcmpAuthenticatorTest.Phone::class])
+    fun `WCMP asks again after going elsewhere, but not after giving up`() {
+        phoneHasFingerprint(true)
+        val questions = AndroidWcmpAuthenticatorTest.Phone.questions.apply { clear() }
+        fun pass(millis: Long) = shadowOf(Looper.getMainLooper()).idleFor(millis, TimeUnit.MILLISECONDS)
+        fun giveUp() = questions.last().onAuthenticationError(BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED, "")
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            waitFor("WCMP is locked")
+            repeat(60) { if (questions.isEmpty()) pass(50) }
+            pass(800)
+            giveUp()
+            pass(200)
+            assertEquals("They closed it to look at something", 1, questions.size)
+
+            compose.onNodeWithText("Unlock").performClick()
+            compose.waitForIdle()
+            pass(200)
+            assertEquals("The button works at once", 2, questions.size)
+            pass(5_000)
+            assertEquals(2, questions.size)
+            scenario.moveToState(Lifecycle.State.CREATED)
+            giveUp()
+            pass(5_000)
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            pass(3_000)
+            assertEquals(3, questions.size)
+        }
     }
 
     /** Android 10's own PIN screen covers WCMP, so the answer always comes while WCMP is out of sight. */

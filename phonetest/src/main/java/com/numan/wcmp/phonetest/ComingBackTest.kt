@@ -1,5 +1,6 @@
 package com.numan.wcmp.phonetest
 
+import android.os.Build
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.numan.wcmp.phonetest.Phone.asksForPin
@@ -91,7 +92,21 @@ class ComingBackTest {
             fact("Unlock had to be tapped after $what")
         }
         enterPin()
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q && !opens(isOpen)) {
+            // Android 10's own PIN screen no longer listens after the screen was off. WCMP then asks again
+            if (!asksForPin(8)) fail("The first PIN was lost, and there is no second question after $what")
+            fact("The PIN had to be entered twice after $what")
+            enterPin()
+        }
         waitUntil("it opening with the PIN after $what") { isOpen() }
+    }
+
+    private fun opens(isOpen: () -> Boolean): Boolean {
+        repeat(15) {
+            if (isOpen()) return true
+            SystemClock.sleep(150)
+        }
+        return false
     }
 
     private fun screenOffAndOn() {

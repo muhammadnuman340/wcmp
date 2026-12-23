@@ -14,7 +14,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.numan.wcmp.domain.protection.AuthenticationResult
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,10 +47,19 @@ class AndroidWcmpAuthenticatorTest {
             callback: BiometricPrompt.AuthenticationCallback
         ) {
             questions += callback
+            lastSignal = cancel
+            onAsked(cancel)
         }
 
         companion object {
             val questions = mutableListOf<BiometricPrompt.AuthenticationCallback>()
+            private var lastSignal: CancellationSignal? = null
+
+            /** What else happens on this phone when a question opens. */
+            var onAsked: (CancellationSignal) -> Unit = {}
+
+            /** Whether WCMP took its last question off the screen. */
+            val isLastClosed get() = lastSignal?.isCanceled == true
         }
     }
 
@@ -66,6 +77,7 @@ class AndroidWcmpAuthenticatorTest {
     @Before
     fun openScreen() {
         questions.clear()
+        Phone.onAsked = {}
         phoneLock.setIsDeviceSecure(true)
         phoneLock.setKeyguardLocked(false)
         power.turnScreenOn(true)
@@ -190,6 +202,92 @@ class AndroidWcmpAuthenticatorTest {
         questions.last().onAuthenticationFailed()
         pass(100)
         assertEquals(AuthenticationResult.FAILED, result)
+    }
+
+    /** Found on a virtual phone: it opened just as the screen turned off, and was still there on waking. */
+    @Test
+    fun `putting the phone away closes the question, and it comes back later`() {
+        ask()
+        pass(100)
+        power.turnScreenOn(false)
+        pass(300)
+        assertTrue(Phone.isLastClosed)
+        // The screen is on again before WCMP hears that it was gone
+        power.turnScreenOn(true)
+        phoneLock.setKeyguardLocked(true)
+        pass(2_000)
+        screen.pause().stop()
+        pass(60_000)
+        assertEquals(1, questions.size)
+
+        phoneLock.setKeyguardLocked(false)
+        screen.start().resume()
+        pass(100)
+        assertEquals(2, questions.size)
+        assertNull("Nobody gave up", result)
+    }
+
+    @Test
+    fun `the phone closing the question as it goes to sleep is not giving up`() {
+        ask()
+        pass(5_000)
+        power.turnScreenOn(false)
+        closeQuestion()
+        pass(1_000)
+        assertNull(result)
+        power.turnScreenOn(true)
+        pass(100)
+        assertEquals(2, questions.size)
+    }
+
+    @Test
+    fun `giving up works on a phone that always says that it is locked`() {
+        phoneLock.setKeyguardLocked(true)
+        ask()
+        pass(6_000)
+        assertFalse(Phone.isLastClosed)
+        closeQuestion()
+        assertEquals(AuthenticationResult.CANCELLED, result)
+    }
+
+    @Test
+    fun `a phone that says that it is locked while it asks still gets an answer`() {
+        Phone.onAsked = { cancel ->
+            phoneLock.setKeyguardLocked(true)
+            cancel.setOnCancelListener { phoneLock.setKeyguardLocked(false) }
+        }
+        ask()
+        pass(20_000)
+        assertFalse("One has to stay", Phone.isLastClosed)
+        assertTrue("${questions.size} questions", questions.size <= 4)
+        questions.last().onAuthenticationSucceeded(null)
+        pass(300)
+        assertEquals(AuthenticationResult.SUCCESS, result)
+    }
+
+    /** Found on a virtual phone: once the screen has been off, that screen is still there but no longer listens. */
+    @Test
+    @Config(sdk = [29])
+    fun `on Android 10 a PIN screen that was asleep takes only one PIN with it`() {
+        phoneHasFingerprint(false)
+        ask()
+        pass(100)
+        screen.pause().stop()
+        pass(5_000)
+        power.turnScreenOn(false)
+        closeQuestion()
+        pass(60_000)
+        power.turnScreenOn(true)
+        pass(5_000)
+        assertNull("Nobody gave up", result)
+        assertEquals("That screen is still in front", 1, questions.size)
+
+        // The PIN entered there goes nowhere, and a moment later that screen says that it has closed
+        screen.start().resume()
+        pass(1_000)
+        assertEquals("Too early, it would be lost as well", 1, questions.size)
+        pass(1_000)
+        assertEquals(2, questions.size)
     }
 
     /**

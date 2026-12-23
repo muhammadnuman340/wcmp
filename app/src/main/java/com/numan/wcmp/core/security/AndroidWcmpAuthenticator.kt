@@ -14,6 +14,9 @@ import com.numan.wcmp.core.problems.Problems
 import com.numan.wcmp.domain.protection.AuthenticationResult
 import com.numan.wcmp.domain.protection.WcmpAuthenticator
 import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -36,33 +39,67 @@ class AndroidWcmpAuthenticator(
 ) : WcmpAuthenticator {
 
     /**
-     * Asks again when the phone closed the question itself. Android 14 does that when it opens while
-     * the screens are still changing places, and says that the user cancelled it. Waiting for the
-     * screen to be in front mostly prevents that.
+     * Only returns once the person has answered or given up. The phone also closes the question itself:
+     *
+     * - When it is put away. Nobody gave up then, so it is asked again when the phone is back in use.
+     * - Android 14, when the question opens while the screens are still changing places. It then says that
+     *   the user cancelled it. Waiting for the screen to be in front mostly prevents that.
      */
     override suspend fun authenticate(): AuthenticationResult {
-        repeat(MAX_SELF_CLOSED) {
+        val hasOwnScreen = DeviceAuth.asksOnItsOwnScreen(activity)
+        var timesClosed = 0
+        while (true) {
             awaitInFront()
+            // Should a phone seem to be put away each time the question opens, one has to stay in the end
+            val wasInUse = isPhoneInUse() && timesClosed < MAX_SELF_CLOSED
             val askedAt = SystemClock.elapsedRealtime()
-            val result = ask()
+            val result = if (hasOwnScreen || !wasInUse) ask() else askWhileInUse()
+            if (result != null && result != AuthenticationResult.CANCELLED) return result
+
+            val isPutAway = result == null || wasInUse && !isPhoneInUse()
             val isTooFast = SystemClock.elapsedRealtime() - askedAt < FASTEST_PERSON_MILLIS
-            if (result != AuthenticationResult.CANCELLED || !isTooFast) return result
-            if (DeviceAuth.asksOnItsOwnScreen(activity)) {
+            if (isTooFast) timesClosed++
+            if (!isPutAway && (!isTooFast || timesClosed > MAX_SELF_CLOSED)) return AuthenticationResult.CANCELLED
+
+            if (hasOwnScreen) {
                 awaitPinScreenGone()
-            } else {
+            } else if (!isPutAway) {
                 // Pressing Home closes it too, but that also takes this screen away
                 delay(SCREEN_GOES_MILLIS)
-                if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return result
+                if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                    return AuthenticationResult.CANCELLED
+                }
             }
         }
-        awaitInFront()
-        return ask()
     }
 
     /**
-     * When Android 10 asks for the PIN on a screen of its own, it tells whoever asks at that moment that
-     * such a screen has closed. If that was an earlier one, the new one is still open, but nobody hears it
-     * any more. Asking again before it has closed, and has said so, would lose the next one in turn.
+     * Without this, a question that opens just as the screen turns off is still there on waking. It is on
+     * top of the phone's own lock screen then, and the PIN for that one goes into ours.
+     *
+     * @return null if the phone was put away before there was an answer.
+     */
+    private suspend fun askWhileInUse(): AuthenticationResult? = coroutineScope {
+        val answer = async(start = CoroutineStart.UNDISPATCHED) { ask() }
+        do {
+            withTimeoutOrNull(LOOK_MILLIS) { answer.join() }
+        } while (answer.isActive && isPhoneInUse())
+        if (answer.isCompleted) {
+            answer.await()
+        } else {
+            answer.cancel()
+            null
+        }
+    }
+
+    /**
+     * Android 10 without a fingerprint asks for the PIN on a screen of its own, which WCMP can't close.
+     *
+     * - Once that screen has been out of sight it stays open, but no longer listens. The next PIN is lost.
+     * - When one closes, Android tells whoever is asking at that moment, even if it was an earlier one. The
+     *   new one then stays open without listening, and so on with each next one.
+     *
+     * So this waits until it is gone, and has said so.
      */
     private suspend fun awaitPinScreenGone() {
         delay(PIN_SCREEN_MILLIS)
@@ -191,6 +228,9 @@ class AndroidWcmpAuthenticator(
         /** Seeing the question, deciding, and closing it takes a person longer than this. */
         private const val FASTEST_PERSON_MILLIS = 700L
         private const val SCREEN_GOES_MILLIS = 300L
+
+        /** How often to look whether the phone is still in use. */
+        private const val LOOK_MILLIS = 250L
 
         /** Something else can have the focus for good, such as the notification shade. */
         private const val LONGEST_FOCUS_MILLIS = 1_500L
