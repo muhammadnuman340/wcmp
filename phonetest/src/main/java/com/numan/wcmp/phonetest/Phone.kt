@@ -2,6 +2,8 @@ package com.numan.wcmp.phonetest
 
 import android.app.KeyguardManager
 import android.app.UiAutomation
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
@@ -286,7 +288,21 @@ object Phone {
         shell("am start -n $NOTES/.NotesActivity")
     }
 
-    val seesSecret: Boolean get() = sees(text(NotesActivity.SECRET))
+    /** Whether a person could read the notes. Android also lists what is under WCMP's cover. */
+    val seesSecret: Boolean get() = sees(text(NotesActivity.SECRET)) && notesAreInView()
+
+    /** Looks for their colour, also when it is dimmed, in a picture of the screen. */
+    fun notesAreInView(): Boolean {
+        val picture = InstrumentationRegistry.getInstrumentation()
+            .getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES).takeScreenshot()
+        if (picture == null) {
+            fact("Android gave no picture of the screen")
+            return true
+        }
+        val pixels = if (picture.config == Bitmap.Config.HARDWARE) picture.copy(Bitmap.Config.ARGB_8888, false) else picture
+        val points = (1..9).flatMap { x -> (1..9).map { y -> pixels.getPixel(pixels.width * x / 10, pixels.height * y / 10) } }
+        return points.count { Color.red(it) > 30 && Color.blue(it) > 30 && Color.green(it) * 3 < Color.red(it) } > points.size / 10
+    }
 
     /** The lock is up: WCMP's screen, with or without the PIN over it. */
     fun waitForLock() {

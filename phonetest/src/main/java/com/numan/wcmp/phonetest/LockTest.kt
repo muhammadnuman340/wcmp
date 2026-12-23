@@ -110,6 +110,37 @@ class LockTest {
         assertFalse("The notes can be read from the list of recent apps", seesSecret && "NotesActivity" in front())
     }
 
+    /**
+     * Found here: for five seconds after Home was pressed, Android 10 doesn't open WCMP's lock screen over an
+     * app that comes back through the recent apps. WCMP has to cover it in another way until then.
+     */
+    @Test
+    fun theRecentAppsAreNoWayAroundTheLock() {
+        openNotes()
+        waitForLock()
+        home()
+        device.pressRecentApps()
+        device.waitForIdle(2000)
+        device.pressRecentApps()
+        val pressed = SystemClock.elapsedRealtime()
+        fun passed() = SystemClock.elapsedRealtime() - pressed
+        var readable = 0L
+        var lockCameAfter = 0L
+        while (lockCameAfter == 0L && passed() < 10_000) {
+            val from = passed()
+            val front = front()
+            if ("NotesActivity" in front && Phone.notesAreInView()) readable += passed() - from
+            if ("AppLockActivity" in front || asksForPin()) lockCameAfter = passed()
+        }
+        fact("Through the recent apps: the notes could be read for $readable ms, the lock came after $lockCameAfter ms")
+        assertTrue("The lock did not come", lockCameAfter > 0)
+        assertTrue("The notes could be read for $readable ms", readable < 2_000)
+        assertCovered("coming back through the recent apps")
+
+        enterPin()
+        waitUntil("the notes opening after the PIN, with nothing over them") { seesSecret }
+    }
+
     /** The heart of WCMP: someone gives up, and there is a photo. */
     @Test
     fun givingUpLeavesAnEntryWithAPhoto() {
