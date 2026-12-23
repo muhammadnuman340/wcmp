@@ -156,7 +156,7 @@ class LockTest {
                 "$isCovered, the lock came after $lockCameAfter ms"
         )
         if (lockCameAfter == 0L) Phone.fail("The lock did not come")
-        assertTrue("The notes could be read for $readable ms", readable < 2_000)
+        assertTrue("The notes could be read for $readable ms", readable < 1_200)
         return isCovered
     }
 
