@@ -278,12 +278,20 @@ class LockedAppFlowTest {
                 scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
                 waitFor("1 saved photo doesn't open")
 
-                // They turn it off in Android's settings and come back
-                compose.onNodeWithText("USB debugging is on", substring = true).performScrollTo().performClick()
-                compose.waitForIdle()
-                scenario.onActivity {
-                    assertEquals(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS, lastStarted(it)?.action)
+                // The page to turn it off is hidden, and About phone is where it can be shown again
+                fun follow(page: String) {
+                    compose.onNodeWithText("USB debugging is on", substring = true).performScrollTo().performClick()
+                    compose.waitForIdle()
+                    scenario.onActivity { assertEquals(page, lastStarted(it)?.action) }
                 }
+                follow(Settings.ACTION_DEVICE_INFO_SETTINGS)
+                Settings.Global.putInt(resolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 1)
+                scenario.moveToState(Lifecycle.State.CREATED)
+                scenario.moveToState(Lifecycle.State.RESUMED)
+                waitFor("Open Developer options")
+                follow(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+
+                // They turn it off there and come back
                 Settings.Global.putInt(resolver, Settings.Global.ADB_ENABLED, 0)
                 scenario.moveToState(Lifecycle.State.CREATED)
                 scenario.moveToState(Lifecycle.State.RESUMED)
@@ -308,6 +316,7 @@ class LockedAppFlowTest {
                 compose.onNodeWithText("This is what Android tells WCMP", substring = true).assertIsDisplayed()
             }
         } finally {
+            Settings.Global.putInt(resolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0)
             Settings.Global.putInt(resolver, Settings.Global.ADB_ENABLED, 0)
             runBlocking { security.deleteVaultEvidence("lost") }
         }

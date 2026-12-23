@@ -41,6 +41,8 @@ data class PhoneReadings(
     val settingsPackage: String = "com.android.settings",
     /** Someone with a cable can control the phone from a computer. */
     val hasUsbDebugging: Boolean? = false,
+    /** Whether Android shows the page where USB debugging can be turned off. */
+    val showsDeveloperOptions: Boolean = true,
     /** The date of the newest security fixes. */
     val securityUpdate: LocalDate? = null,
     val screenReaders: List<SpecialApp>? = emptyList(),
@@ -68,6 +70,9 @@ class PhoneReader(private val context: Context) {
         hasUsbDebugging = ask("USB debugging") {
             Settings.Global.getInt(context.contentResolver, Settings.Global.ADB_ENABLED, 0) == 1
         },
+        showsDeveloperOptions = ask("Developer options") {
+            Settings.Global.getInt(context.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
+        } != false,
         securityUpdate = parseSecurityUpdate(Build.VERSION.SECURITY_PATCH),
         screenReaders = ask("apps with Accessibility access") {
             val services =

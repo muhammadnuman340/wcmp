@@ -124,13 +124,19 @@ fun HealthState.textOf(topic: HealthTopic): HealthText {
                 stringResource(R.string.health_in_settings)
             )
         }
-        HealthTopic.USB_DEBUGGING ->
-            if (isGood) HealthText(stringResource(R.string.health_usb))
-            else HealthText(
+        HealthTopic.USB_DEBUGGING -> when {
+            isGood -> HealthText(stringResource(R.string.health_usb))
+            phone.showsDeveloperOptions -> HealthText(
                 stringResource(R.string.health_usb_on),
                 stringResource(R.string.health_usb_on_body),
                 stringResource(R.string.health_usb_action)
             )
+            else -> HealthText(
+                stringResource(R.string.health_usb_on),
+                stringResource(R.string.health_usb_hidden_body),
+                stringResource(R.string.health_open_about_phone)
+            )
+        }
         HealthTopic.SECURITY_UPDATE -> updateText(isGood)
         HealthTopic.SCREEN_READERS ->
             if (isGood) HealthText(
@@ -207,7 +213,7 @@ private fun HealthState.updateText(isGood: Boolean): HealthText {
     return HealthText(
         title,
         android + " " + pluralStringResource(R.plurals.health_update_old, months, months),
-        stringResource(R.string.health_update_action)
+        stringResource(R.string.health_open_about_phone)
     )
 }
 

@@ -401,6 +401,7 @@
     <string name="health_usb">USB debugging is off</string>
     <string name="health_usb_on">USB debugging is on</string>
     <string name="health_usb_on_body">Someone who can unlock this phone could connect it to a computer and control it from there. Turn it off if you don\'t use it.</string>
+    <string name="health_usb_hidden_body">Someone who can unlock this phone could connect it to a computer and control it from there. The page to turn it off is hidden. To show it, find Build number under About phone and tap it seven times. Then turn USB debugging off in Developer options.</string>
     <string name="health_usb_action">Open Developer options</string>
     <string name="health_update">Security update: %1$s</string>
     <string name="health_android">This phone has Android %1$s.</string>
@@ -408,7 +409,7 @@
         <item quantity="one">The update is %1$d month old, so newer security holes may be open. See if there is a newer one.</item>
         <item quantity="other">The update is %1$d months old, so newer security holes may be open. See if there is a newer one.</item>
     </plurals>
-    <string name="health_update_action">Open About phone</string>
+    <string name="health_open_about_phone">Open About phone</string>
 
     <string name="health_no_screen_readers">No other app has Accessibility access</string>
     <string name="health_no_screen_readers_body">Apps with it can read your screen and tap for you.</string>

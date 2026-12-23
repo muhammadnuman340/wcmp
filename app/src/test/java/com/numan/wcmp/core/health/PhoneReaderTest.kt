@@ -56,6 +56,13 @@ class PhoneReaderTest {
     }
 
     @Test
+    fun `whether the page to turn USB debugging off is hidden`() {
+        assertFalse(read().showsDeveloperOptions)
+        Settings.Global.putInt(resolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 1)
+        assertTrue(read().showsDeveloperOptions)
+    }
+
+    @Test
     fun `other apps that read the screen are named, WCMP itself is not`() {
         install("com.phone.talkback", "TalkBack", isBuiltIn = true)
         install("com.helper", "Zoom helper", isBuiltIn = false)

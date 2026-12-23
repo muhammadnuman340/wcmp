@@ -80,17 +80,29 @@ object Phone {
         val x = device.displayWidth / 2
         val high = device.displayHeight * 4 / 10
         val low = device.displayHeight * 7 / 10
-        if (sees(selector, 1)) return find(selector)
+        if (sees(selector, 1)) return atRest(selector)
         repeat(6) {
             device.swipe(x, high, x, low, 10)
             device.waitForIdle(1000)
         }
         repeat(14) {
-            if (sees(selector, 1)) return find(selector)
+            if (sees(selector, 1)) return atRest(selector)
             device.swipe(x, low, x, high, 30)
             device.waitForIdle(1000)
         }
         fail("Not found by scrolling: $selector")
+    }
+
+    /** While a list still glides, a tap only stops it. */
+    private fun atRest(selector: BySelector): UiObject2 {
+        var before = find(selector).visibleBounds
+        repeat(20) {
+            SystemClock.sleep(150)
+            val now = runCatching { find(selector, 1).visibleBounds }.getOrNull()
+            if (now == before) return find(selector)
+            if (now != null) before = now
+        }
+        return find(selector)
     }
 
     fun fail(message: String): Nothing =

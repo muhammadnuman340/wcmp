@@ -244,7 +244,9 @@ fun WcmpShell(
             HealthTopic.CAMERA -> if (state.takesPhotos) allowCamera() else select(Tab.SETTINGS)
             HealthTopic.SAVED_PHOTOS -> health.checkPhotos()
             HealthTopic.NOTIFICATIONS -> if (state.wantsNotifications) allowNotifications() else select(Tab.SETTINGS)
-            HealthTopic.USB_DEBUGGING -> PhoneAccess.openDeveloperOptions(context)
+            HealthTopic.USB_DEBUGGING ->
+                if (state.phone.showsDeveloperOptions) PhoneAccess.openDeveloperOptions(context)
+                else PhoneAccess.openAboutPhone(context)
             HealthTopic.SECURITY_UPDATE -> PhoneAccess.openAboutPhone(context)
             HealthTopic.SCREEN_READERS -> PhoneAccess.openAllAccessibility(context)
             HealthTopic.NOTIFICATION_READERS -> PhoneAccess.openNotificationAccess(context)

@@ -295,7 +295,9 @@ class ScreenshotTest {
         Tabs(Tab.HOME) {
             Health(
                 unhealthy.copy(
-                    phone = unhealthy.phone.copy(hasScreenLock = false, isAccessAllowed = false, canNotify = false),
+                    phone = unhealthy.phone.copy(
+                        hasScreenLock = false, isAccessAllowed = false, canNotify = false, showsDeveloperOptions = false
+                    ),
                     isAppLockOn = false, lockedApps = emptySet(), wantsNotifications = true,
                     photoCheck = PhotoCheck.Running(1, 3)
                 )
