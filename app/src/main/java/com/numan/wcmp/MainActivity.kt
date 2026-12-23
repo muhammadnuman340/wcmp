@@ -170,20 +170,14 @@ class MainActivity : FragmentActivity() {
                 }
                 AuthenticationResult.CANCELLED -> {
                     prompt = LockPrompt.WAITING
-                    askAgainIfGone()
+                    // They went elsewhere, instead of only closing the question. So ask when they are back
+                    if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) hasAsked = false
                 }
                 AuthenticationResult.FAILED -> prompt = LockPrompt.NO_MATCH
                 AuthenticationResult.ERROR,
                 AuthenticationResult.UNAVAILABLE -> prompt = LockPrompt.PROBLEM
             }
         }
-    }
-
-    /** Whoever closed the question is back here soon. The others went elsewhere, and are asked when they return. */
-    private fun askAgainIfGone() = lifecycleScope.launch {
-        delay(COMES_BACK_MILLIS)
-        val isGone = !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-        if (isGone && authJob?.isActive != true) hasAsked = false
     }
 
     private fun forgetPhotosIfLocked() {
@@ -193,7 +187,6 @@ class MainActivity : FragmentActivity() {
     companion object {
         /** Longer than anyone needs for a PIN. Android 10 hides this screen while it asks for one. */
         private const val OLD_QUESTION_MILLIS = 120_000L
-        private const val COMES_BACK_MILLIS = 1_000L
         const val EXTRA_OPENS_ACTIVITY = "EXTRA_OPENS_ACTIVITY"
     }
 }

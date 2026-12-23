@@ -745,10 +745,28 @@ class LockedAppFlowTest {
             assertEquals(2, questions.size)
             scenario.moveToState(Lifecycle.State.CREATED)
             giveUp()
-            pass(5_000)
+            pass(300)
             scenario.moveToState(Lifecycle.State.RESUMED)
             pass(3_000)
-            assertEquals(3, questions.size)
+            assertEquals("Also when they are back soon", 3, questions.size)
+        }
+    }
+
+    /** Android 10 says so after its PIN screen is gone and WCMP is in front again. */
+    @Test
+    @Config(sdk = [29], shadows = [AndroidWcmpAuthenticatorTest.Phone::class])
+    fun `on Android 10 closing the PIN screen does not bring it back at once`() {
+        phoneHasFingerprint(false)
+        val questions = AndroidWcmpAuthenticatorTest.Phone.questions.apply { clear() }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            waitFor("WCMP is locked")
+            shadowOf(Looper.getMainLooper()).idleFor(3, TimeUnit.SECONDS)
+            scenario.moveToState(Lifecycle.State.CREATED)
+            shadowOf(Looper.getMainLooper()).idleFor(3, TimeUnit.SECONDS)
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            questions.last().onAuthenticationError(BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED, "")
+            shadowOf(Looper.getMainLooper()).idleFor(10, TimeUnit.SECONDS)
+            assertEquals(1, questions.size)
         }
     }
 
