@@ -38,7 +38,7 @@ interface SecurityEventDao {
     @Query("UPDATE security_events SET photoProblem = 'INTERRUPTED' WHERE photoProblem = 'PENDING' AND timestamp < :startedAt")
     suspend fun markInterruptedPhotos(startedAt: Long): Int
 
-    @Query("SELECT COUNT(*) FROM security_events WHERE type IN ('AUTHENTICATION_FAILED', 'AUTHENTICATION_CANCELLED') AND timestamp > :time")
+    @Query("SELECT COUNT(*) FROM security_events WHERE type IN ('AUTHENTICATION_FAILED', 'AUTHENTICATION_CANCELLED', 'PHONE_LOCK_FAILED') AND timestamp > :time")
     suspend fun countFailedTriesSince(time: Long): Int
 
     @Query("SELECT * FROM security_events WHERE type = 'PROTECTION_OFF' AND status = 'OPEN' ORDER BY timestamp DESC LIMIT 1")
@@ -46,6 +46,17 @@ interface SecurityEventDao {
 
     @Query("UPDATE security_events SET status = 'ENDED', duration = :duration WHERE id = :id")
     suspend fun endProtectionGap(id: String, duration: Long): Int
+
+    /** The wrong tries at the phone's own lock that may still get more. */
+    @Query("SELECT * FROM security_events WHERE type = 'PHONE_LOCK_FAILED' AND status = 'OPEN' ORDER BY timestamp DESC LIMIT 1")
+    suspend fun openPhoneLockTries(): SecurityEventEntity?
+
+    @Query("UPDATE security_events SET metadata = :tries, duration = :duration WHERE id = :id")
+    suspend fun setPhoneLockTries(id: String, tries: String, duration: Long): Int
+
+    /** @param unlockedAt when the phone was unlocked after them, or null when that isn't known. */
+    @Query("UPDATE security_events SET status = :unlockedAt WHERE id = :id")
+    suspend fun endPhoneLockTries(id: String, unlockedAt: String?): Int
 
     @Query("SELECT * FROM security_events WHERE type = 'PROBLEM' ORDER BY timestamp DESC")
     fun observeProblems(): Flow<List<SecurityEventEntity>>

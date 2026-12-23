@@ -6,11 +6,11 @@ import com.numan.wcmp.domain.protection.GapCause
 import com.numan.wcmp.feature.vault.model.VaultCategory
 import com.numan.wcmp.feature.vault.model.VaultEvidence
 import com.numan.wcmp.feature.vault.model.VaultEvidenceType
+import java.time.LocalDate
+import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import java.time.LocalDate
-import java.time.ZoneId
 
 class AttemptTest {
 
@@ -111,5 +111,24 @@ class AttemptTest {
 
         assertEquals(listOf(1, 0, 0, 0, 0, 0, 2), week.map { it.count })
         assertEquals(today, week.last().day)
+    }
+
+    @Test
+    fun `a week is only called unusual next to weeks that are known`() {
+        val today = LocalDate.of(2026, 12, 22)
+        fun on(daysAgo: Long) = today.minusDays(daysAgo).atTime(10, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        fun attempt(kind: Attempt.Kind, daysAgo: Long) = Attempt("id", kind, "chat", "Messages", on(daysAgo), null)
+        fun tries(count: Int, daysAgo: Long) = List(count) { attempt(Attempt.Kind.FAILED, daysAgo) }
+        fun first(daysAgo: Long) = listOf(attempt(Attempt.Kind.UNLOCKED, daysAgo))
+
+        assertNull("A new owner has nothing to compare with", (tries(9, 0) + first(19)).usualWhenUnusual(today))
+        assertEquals("Two quiet weeks", 0, (tries(3, 0) + first(20)).usualWhenUnusual(today))
+        assertNull("Two are too few", (tries(2, 0) + first(20)).usualWhenUnusual(today))
+        // The four weeks before had 2 each
+        val before = listOf(8L, 15L, 22L, 29L).flatMap { tries(2, it) } + first(34)
+        assertEquals(2, (tries(2, 6) + tries(2, 1) + before).usualWhenUnusual(today))
+        assertNull("Not clearly more", (tries(3, 1) + before).usualWhenUnusual(today))
+        assertNull("The owner getting in is no try", (first(0) + first(1) + first(2) + before).usualWhenUnusual(today))
+        assertNull(emptyList<Attempt>().usualWhenUnusual(today))
     }
 }

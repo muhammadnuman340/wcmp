@@ -104,6 +104,18 @@ object AccessibilityForegroundMonitor : ForegroundMonitor {
         }
     }
 
+    /** Apps are locked again after a pause, and one of them may be open. */
+    fun checkAgain() = synchronized(lock) {
+        val last = _foregroundApp.value ?: return
+        // Always another time, or nobody would notice
+        _foregroundApp.value = last.copy(observedAt = maxOf(System.currentTimeMillis(), last.observedAt + 1))
+    }
+
+    /** Something that has nothing to do with locking apps. Only Watch my phone and the offer to lock new apps listen. */
+    fun onPhoneEvent(event: PhoneEvent) {
+        _events.tryEmit(event)
+    }
+
     /** The lock screen has just let someone into this app. */
     fun onLockedAppOpened(packageName: String) {
         _events.tryEmit(PhoneEvent.AppShown(packageName, System.currentTimeMillis()))

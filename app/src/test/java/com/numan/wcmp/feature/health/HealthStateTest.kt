@@ -6,10 +6,10 @@ import com.numan.wcmp.core.health.PhotoCheck
 import com.numan.wcmp.core.health.PhotoFault
 import com.numan.wcmp.core.health.SpecialApp
 import com.numan.wcmp.feature.activity.Attempt
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import java.time.LocalDate
 
 class HealthStateTest {
 
@@ -113,9 +113,22 @@ class HealthStateTest {
 
     @Test
     fun `every line is in one place only`() {
-        val state = good.copy(isAppLockOn = false, photos = listOf(photo))
+        val state = good.copy(
+            phone = good.phone.copy(hasAdvancedProtection = true), isAppLockOn = false, photos = listOf(photo)
+        )
         val shown = state.toLookAt() + HealthSection.entries.flatMap(state::others)
         assertEquals(shown.distinct(), shown)
         assertEquals(HealthTopic.entries.toSet(), shown.toSet())
+    }
+
+    @Test
+    fun `Advanced Protection only matters while it is on, and more so from Android 17`() {
+        fun level(isOn: Boolean?, version: Int) = good.copy(
+            phone = good.phone.copy(hasAdvancedProtection = isOn, androidVersion = version)
+        ).levelOf(HealthTopic.ADVANCED_PROTECTION)
+        assertNull(level(false, 37))
+        assertNull("Nothing to say when the phone doesn't answer", level(null, 37))
+        assertEquals(HealthLevel.FACT, level(true, 36))
+        assertEquals(HealthLevel.LOOK, level(true, 37))
     }
 }

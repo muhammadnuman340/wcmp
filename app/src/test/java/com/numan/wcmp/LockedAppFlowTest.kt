@@ -21,8 +21,10 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -49,10 +51,11 @@ import com.numan.wcmp.domain.evidence.EvidenceCaptureResult
 import com.numan.wcmp.domain.protection.AppLockState
 import com.numan.wcmp.domain.security.ForegroundApp
 import com.numan.wcmp.feature.applock.AppLockActivity
-import com.numan.wcmp.feature.watch.WatchTileService
 import com.numan.wcmp.feature.vault.model.VaultCategory
 import com.numan.wcmp.feature.vault.model.VaultEvidence
 import com.numan.wcmp.feature.vault.model.VaultEvidenceType
+import com.numan.wcmp.feature.watch.WatchTileService
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -79,7 +82,6 @@ import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowActivity
 import org.robolectric.shadows.ShadowBiometricManager
 import org.robolectric.util.ReflectionHelpers
-import java.util.concurrent.TimeUnit
 
 /** Opens the real activities. */
 @RunWith(RobolectricTestRunner::class)
@@ -247,6 +249,99 @@ class LockedAppFlowTest {
             compose.onNodeWithText("No app called “zzz”").assertDoesNotExist()
             scenario.onActivity { lock.unlock() }
             waitFor("No app called “zzz”")
+        }
+    }
+
+    @Test
+    fun `a search in Activity can be saved, opened again and removed`() {
+        val security = WcmpRepositoryProvider.getSecurityRepository(context)
+        fun entry(id: String, type: String, app: String) = SecurityEventEntity(
+            id = id, type = type, severity = "", title = "", description = "", trigger = "", packageName = "com.$app",
+            applicationLabel = app, timestamp = System.currentTimeMillis(), evidenceCount = 0, duration = 0
+        )
+        runBlocking {
+            security.insertSecurityEvent(entry("a", "AUTHENTICATION_FAILED", "Mail"))
+            security.insertSecurityEvent(entry("b", "AUTHENTICATION_FAILED", "Photos"))
+        }
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { lock.unlock() }
+                waitFor("Settings")
+                compose.onNodeWithText("Activity").performClick()
+                waitFor("Failed to unlock Mail")
+                compose.onNodeWithContentDescription("Search").performClick()
+                waitFor("What happened")
+                compose.onNode(hasSetTextAction()).performTextInput("mail")
+                waitFor("1 entry")
+                compose.onNodeWithText("Failed to unlock Photos").assertDoesNotExist()
+                compose.onNodeWithText("What happened").performClick()
+                compose.onNodeWithText("Got in").performClick()
+                waitFor("Nothing found")
+                compose.onNodeWithText("Got in").performClick()
+                compose.onNodeWithText("Any").performClick()
+                waitFor("1 entry")
+                compose.onNodeWithText("Save this search").performClick()
+                waitFor("Remove from saved searches")
+
+                compose.onNodeWithContentDescription("Back").performClick()
+                waitFor("Failed to unlock Photos")
+                compose.onNodeWithText("“mail”").performClick()
+                waitFor("1 entry")
+                compose.onNodeWithText("Remove from saved searches").performClick()
+                waitFor("Save this search")
+                compose.onNodeWithContentDescription("Back").performClick()
+                waitFor("Failed to unlock Photos")
+                compose.onNodeWithText("“mail”").assertDoesNotExist()
+            }
+        } finally {
+            runBlocking { security.deleteAllSecurityEvents() }
+        }
+    }
+
+    @Test
+    fun `the week on Home opens as a report`() {
+        val security = WcmpRepositoryProvider.getSecurityRepository(context)
+        runBlocking {
+            security.insertSecurityEvent(
+                SecurityEventEntity(
+                    id = "week", type = "AUTHENTICATION_FAILED", severity = "", title = "", description = "",
+                    trigger = "", packageName = "com.mail", applicationLabel = "Mail",
+                    timestamp = System.currentTimeMillis(), evidenceCount = 0, duration = 0
+                )
+            )
+        }
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { lock.unlock() }
+                waitFor("1 try that didn't get in.")
+                compose.onNodeWithText("1 try that didn't get in.").performScrollTo().performClick()
+                waitFor("1 entry")
+                compose.onNodeWithText("Didn't get in").assertExists()
+                compose.onNodeWithContentDescription("Back").performClick()
+                waitFor("1 try that didn't get in.")
+            }
+        } finally {
+            runBlocking { security.deleteAllSecurityEvents() }
+        }
+    }
+
+    @Test
+    fun `the number of wrong tries before a photo can be chosen`() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            shadowOf(context as Application).grantPermissions(Manifest.permission.CAMERA)
+            scenario.onActivity { lock.unlock() }
+            waitFor("Your apps are not locked")
+            compose.onAllNodesWithText("Settings")[0].performClick()
+            waitFor("Take it after")
+            compose.onNodeWithText("Take it after").performScrollTo().performClick()
+            compose.onNodeWithText("3 wrong tries").performClick()
+            compose.onNode(isDialog()).assertDoesNotExist()
+            compose.waitUntil(10_000) { WcmpRepositoryProvider.photoAfter == 3 }
+            waitFor("3 wrong tries")
+            compose.onNodeWithText("Take it after").performClick()
+            compose.onNode(hasText("2 wrong tries") and hasAnyAncestor(isDialog())).performClick()
+            compose.onNode(isDialog()).assertDoesNotExist()
+            compose.waitUntil(10_000) { WcmpRepositoryProvider.photoAfter == 2 }
         }
     }
 

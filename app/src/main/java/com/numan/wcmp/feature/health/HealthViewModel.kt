@@ -34,6 +34,7 @@ class HealthViewModel(
     security: SecurityRepository,
     apps: ProtectedAppsRepository,
     isAccessRunning: Flow<Boolean>,
+    isPaused: Flow<Boolean>,
     private val readPhone: () -> PhoneReadings,
     private val checkPhoto: suspend (photoId: String) -> PhotoFault?,
     private val background: CoroutineDispatcher = Dispatchers.IO,
@@ -47,11 +48,14 @@ class HealthViewModel(
     /** Null for the moment it takes to read the phone. */
     val uiState: StateFlow<HealthState?> = combine(
         phone.filterNotNull(),
-        combine(isAccessRunning, security.autoProtectionEnabled, security.cameraEvidenceEnabled, ::Triple),
+        combine(isAccessRunning, combine(security.autoProtectionEnabled, isPaused, ::Pair), security.cameraEvidenceEnabled, ::Triple),
         apps.observeProtectedAppsOnly().map { list -> list.mapTo(HashSet()) { it.packageName } },
-        combine(security.notifiesTries, security.notifiesProtection, security.keepActivityDays, ::Triple),
+        combine(
+            security.notifiesTries, security.notifiesProtection, security.notifiesNewApps, security.keepActivityDays
+        ) { tries, protection, newApps, keepDays -> (tries || protection || newApps) to keepDays },
         combine(observeAttempts(security, apps), photoCheck, ::Pair)
-    ) { phone, (isRunning, isLockOn, takesPhotos), locked, (tries, protection, keepDays), (attempts, check) ->
+    ) { phone, (isRunning, lock, takesPhotos), locked, (wantsNotifications, keepDays), (attempts, check) ->
+        val (isLockOn, isPaused) = lock
         // Older gaps were deleted, so nothing can be said about them
         val gapDays = if (keepDays == 0) HealthState.GAP_DAYS else minOf(keepDays, HealthState.GAP_DAYS)
         val since = now() - gapDays * DAY_MILLIS
@@ -59,9 +63,10 @@ class HealthViewModel(
             phone = phone,
             isAccessRunning = isRunning,
             isAppLockOn = isLockOn,
+            isPaused = isLockOn && isPaused,
             lockedApps = locked,
             takesPhotos = takesPhotos,
-            wantsNotifications = tries || protection,
+            wantsNotifications = wantsNotifications,
             gaps = attempts.filter { it.kind == Attempt.Kind.NOT_PROTECTED && (it.gap?.endedAt ?: now()) >= since },
             gapDays = gapDays,
             photos = attempts.filter { it.photoId != null },
@@ -103,6 +108,7 @@ class HealthViewModel(
                     WcmpRepositoryProvider.getSecurityRepository(app),
                     WcmpRepositoryProvider.getProtectedAppsRepository(app),
                     AccessibilityForegroundMonitor.isConnected,
+                    WcmpRepositoryProvider.lockPause.current.map { it != null },
                     readPhone = PhoneReader(app)::read,
                     checkPhoto = WcmpRepositoryProvider.getPhotoStore(app)::check
                 )

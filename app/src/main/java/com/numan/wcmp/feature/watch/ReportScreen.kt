@@ -1,5 +1,6 @@
 package com.numan.wcmp.feature.watch
 
+import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -92,7 +94,12 @@ fun ReportScreen(
             }
             item {
                 Text(
-                    stringResource(R.string.report_note),
+                    stringResource(R.string.report_note) +
+                        if (report.moments.any { it.kind == WatchMoment.Kind.CHARGER_OUT }) {
+                            " " + stringResource(R.string.report_note_charger)
+                        } else {
+                            ""
+                        },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = ScreenEdge, vertical = 8.dp)
@@ -168,29 +175,51 @@ private fun Count(count: Int, label: String, alignment: Alignment.Horizontal, mo
     }
 }
 
-@Composable
-private fun MomentRow(moment: WatchMoment) {
-    val time = clock(moment.time)
-    val name = moment.appName ?: moment.packageName.orEmpty()
-    when (moment.kind) {
-        WatchMoment.Kind.UNLOCK -> InfoRow(
-            title = stringResource(R.string.moment_unlocked),
-            subtitle = time,
-            leading = { IconTile(R.drawable.ic_lock_open, tint = MaterialTheme.wcmpColors.warning) }
-        )
-        WatchMoment.Kind.APP -> InfoRow(
-            title = stringResource(R.string.moment_opened, name),
-            subtitle = moment.lasted
-                ?.let { stringResource(R.string.moment_time_and_length, time, durationText(it)) } ?: time,
-            leading = { AppIcon(moment.packageName.orEmpty()) }
-        )
-        WatchMoment.Kind.STAYED_LOCKED -> InfoRow(
-            title = stringResource(R.string.moment_locked, name),
-            subtitle = time,
-            leading = { AppIcon(moment.packageName.orEmpty()) },
-            trailing = { RowIcon(R.drawable.ic_lock, tint = MaterialTheme.wcmpColors.good) }
-        )
+/** What happened, without when. */
+fun WatchMoment.title(resources: Resources): String {
+    val name = appName ?: packageName.orEmpty()
+    return when (kind) {
+        WatchMoment.Kind.UNLOCK -> resources.getString(R.string.moment_unlocked)
+        WatchMoment.Kind.APP -> resources.getString(R.string.moment_opened, name)
+        WatchMoment.Kind.STAYED_LOCKED -> resources.getString(R.string.moment_locked, name)
+        WatchMoment.Kind.CHARGER_IN -> resources.getString(R.string.moment_charger_in)
+        WatchMoment.Kind.CHARGER_OUT -> resources.getString(R.string.moment_charger_out)
+        WatchMoment.Kind.SIM_IN -> resources.getString(R.string.moment_sim_in)
+        WatchMoment.Kind.SIM_OUT -> resources.getString(R.string.moment_sim_out)
+        WatchMoment.Kind.SWITCHED_OFF -> resources.getString(R.string.moment_switched_off)
+        WatchMoment.Kind.SWITCHED_ON -> resources.getString(R.string.moment_switched_on)
+        WatchMoment.Kind.INSTALLED -> resources.getString(R.string.moment_installed, name)
+        WatchMoment.Kind.REMOVED -> resources.getString(R.string.moment_removed, name)
     }
+}
+
+@Composable
+fun MomentRow(moment: WatchMoment, onClick: (() -> Unit)? = null) {
+    val colors = MaterialTheme.wcmpColors
+    val time = clock(moment.time)
+    InfoRow(
+        title = moment.title(LocalResources.current),
+        subtitle = moment.lasted.takeIf { moment.kind == WatchMoment.Kind.APP }
+            ?.let { stringResource(R.string.moment_time_and_length, time, durationText(it)) } ?: time,
+        onClick = onClick,
+        leading = {
+            when (moment.kind) {
+                WatchMoment.Kind.APP, WatchMoment.Kind.STAYED_LOCKED -> AppIcon(moment.packageName.orEmpty())
+                WatchMoment.Kind.UNLOCK -> IconTile(R.drawable.ic_lock_open, tint = colors.warning)
+                WatchMoment.Kind.CHARGER_IN -> IconTile(R.drawable.ic_plug, tint = colors.info)
+                WatchMoment.Kind.CHARGER_OUT -> IconTile(R.drawable.ic_unplug, tint = colors.info)
+                WatchMoment.Kind.SIM_IN -> IconTile(R.drawable.ic_sim, tint = colors.info)
+                WatchMoment.Kind.SIM_OUT -> IconTile(R.drawable.ic_sim, tint = colors.bad)
+                WatchMoment.Kind.SWITCHED_OFF -> IconTile(R.drawable.ic_power, tint = colors.bad)
+                WatchMoment.Kind.SWITCHED_ON -> IconTile(R.drawable.ic_power, tint = colors.info)
+                WatchMoment.Kind.INSTALLED -> IconTile(R.drawable.ic_app_new, tint = colors.warning)
+                WatchMoment.Kind.REMOVED -> IconTile(R.drawable.ic_app_gone, tint = colors.warning)
+            }
+        },
+        trailing = if (moment.kind != WatchMoment.Kind.STAYED_LOCKED) null else {
+            { RowIcon(R.drawable.ic_lock, tint = colors.good) }
+        }
+    )
 }
 
 /** One earlier report in a list. */

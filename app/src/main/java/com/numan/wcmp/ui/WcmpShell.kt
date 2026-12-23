@@ -1,6 +1,7 @@
 package com.numan.wcmp.ui
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Build
@@ -47,6 +48,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.numan.wcmp.R
 import com.numan.wcmp.core.access.PhoneAccess
 import com.numan.wcmp.core.apps.DeviceImageSource
+import com.numan.wcmp.core.problems.Problems
 import com.numan.wcmp.data.WcmpRepositoryProvider
 import com.numan.wcmp.domain.watch.WatchReport
 import com.numan.wcmp.feature.activity.ActivityFilter
@@ -63,12 +65,18 @@ import com.numan.wcmp.feature.health.HealthTopic
 import com.numan.wcmp.feature.health.HealthViewModel
 import com.numan.wcmp.feature.home.HomeScreen
 import com.numan.wcmp.feature.home.HomeViewModel
+import com.numan.wcmp.feature.search.ActivitySearch
+import com.numan.wcmp.feature.search.ActivitySearchSaver
+import com.numan.wcmp.feature.search.Found
+import com.numan.wcmp.feature.search.SearchScreen
+import com.numan.wcmp.feature.search.SearchViewModel
 import com.numan.wcmp.feature.settings.SettingsScreen
 import com.numan.wcmp.feature.settings.SettingsViewModel
 import com.numan.wcmp.feature.watch.ReportScreen
 import com.numan.wcmp.ui.components.AccessibilityDisclosureDialog
 import com.numan.wcmp.ui.components.ConfirmDialog
 import com.numan.wcmp.ui.components.LocalImageSource
+import com.numan.wcmp.ui.components.PhoneLockDialog
 import kotlinx.coroutines.launch
 
 enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int) {
@@ -78,15 +86,16 @@ enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int) {
     SETTINGS(R.string.tab_settings, R.drawable.ic_settings)
 }
 
-/** Where the owner is: a tab, the health check, or an entry or report opened from either. */
+/** Where the owner is: a tab, the health check, the search, or an entry or report opened from any of them. */
 private data class Place(
     val tab: Tab,
     val isHealth: Boolean = false,
+    val isSearch: Boolean = false,
     val attemptId: String? = null,
     val reportId: Long? = null
 ) {
-    val key: String get() = "$tab/$isHealth/$attemptId/$reportId"
-    val depth: Int get() = (if (isHealth) 1 else 0) + (if (attemptId != null || reportId != null) 1 else 0)
+    val key: String get() = "$tab/$isHealth/$isSearch/$attemptId/$reportId"
+    val depth: Int get() = (if (isHealth || isSearch) 1 else 0) + (if (attemptId != null || reportId != null) 1 else 0)
 }
 
 /** Everything behind the lock: the four tabs and what they open. */
@@ -103,14 +112,18 @@ fun WcmpShell(
     val activity: ActivityViewModel = viewModel(factory = ActivityViewModel.factory(context))
     val settings: SettingsViewModel = viewModel(factory = SettingsViewModel.factory(context))
     val health: HealthViewModel = viewModel(factory = HealthViewModel.factory(context))
+    val searching: SearchViewModel = viewModel(factory = SearchViewModel.factory(context))
 
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var openAttemptId by rememberSaveable { mutableStateOf<String?>(null) }
     var openReportId by rememberSaveable { mutableStateOf<Long?>(null) }
     var isHealthOpen by rememberSaveable { mutableStateOf(false) }
+    var isSearchOpen by rememberSaveable { mutableStateOf(false) }
+    var search by rememberSaveable(stateSaver = ActivitySearchSaver) { mutableStateOf(ActivitySearch()) }
     var activityFilter by rememberSaveable { mutableStateOf(ActivityFilter.NOT_UNLOCKED) }
     var openPhotoId by rememberSaveable { mutableStateOf<String?>(null) }
     var showDisclosure by rememberSaveable { mutableStateOf(false) }
+    var showPhoneLockInfo by rememberSaveable { mutableStateOf(false) }
     var showAccessHelp by rememberSaveable { mutableStateOf(false) }
     var hasAskedForAccess by rememberSaveable { mutableStateOf(false) }
 
@@ -120,6 +133,7 @@ fun WcmpShell(
     val appsList = rememberLazyListState()
     val activityList = rememberLazyListState()
     val healthScroll = rememberScrollState()
+    val searchList = rememberLazyListState()
 
     fun refresh() {
         home.refresh()
@@ -130,6 +144,7 @@ fun WcmpShell(
         onPauseOrDispose { }
     }
     LaunchedEffect(tab) { if (tab == Tab.ACTIVITY) activity.onOpened() else activity.onLeft() }
+    LaunchedEffect(search) { searching.lookFor(search) }
     LaunchedEffect(isHealthOpen) {
         if (!isHealthOpen) health.forgetPhotoCheck()
     }
@@ -148,6 +163,10 @@ fun WcmpShell(
         askedForCameraAt = SystemClock.elapsedRealtime()
         cameraRequest.launch(Manifest.permission.CAMERA)
     }
+
+    val phoneLockRequest = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { refresh() }
 
     var askedToNotifyAt by remember { mutableLongStateOf(0L) }
     val notifyRequest = rememberLauncherForActivityResult(
@@ -193,7 +212,7 @@ fun WcmpShell(
     }
 
     fun select(next: Tab) {
-        if (next == tab && openAttemptId == null && openReportId == null && !isHealthOpen) {
+        if (next == tab && openAttemptId == null && openReportId == null && !isHealthOpen && !isSearchOpen) {
             // Tapping the tab you are on goes back to the top, as in most apps
             scope.launch {
                 when (next) {
@@ -206,12 +225,14 @@ fun WcmpShell(
         openAttemptId = null
         openReportId = null
         isHealthOpen = false
+        isSearchOpen = false
         tab = next
     }
 
     fun openActivity(filter: ActivityFilter) {
         activityFilter = filter
         isHealthOpen = false
+        isSearchOpen = false
         tab = Tab.ACTIVITY
     }
 
@@ -219,6 +240,14 @@ fun WcmpShell(
     fun openHealth() {
         isHealthOpen = true
         scope.launch { healthScroll.scrollTo(0) }
+    }
+
+    /** Empty, or with a saved one filled in. */
+    fun openSearch(filledIn: ActivitySearch) {
+        if (!filledIn.isEmpty) searching.setSeen(filledIn)
+        search = filledIn
+        isSearchOpen = true
+        scope.launch { searchList.scrollToItem(0) }
     }
 
     LaunchedEffect(opensActivity) {
@@ -233,11 +262,12 @@ fun WcmpShell(
     fun fix(topic: HealthTopic) {
         val state = health.uiState.value ?: return
         when (topic) {
-            HealthTopic.SCREEN_LOCK, HealthTopic.ADMINS -> PhoneAccess.openScreenLockSettings(context)
+            HealthTopic.SCREEN_LOCK, HealthTopic.ADMINS, HealthTopic.ADVANCED_PROTECTION ->
+                PhoneAccess.openScreenLockSettings(context)
             HealthTopic.ACCESS ->
                 if (state.phone.isAccessAllowed) PhoneAccess.openAccessibilitySettings(context)
                 else showDisclosure = true
-            HealthTopic.APP_LOCK -> home.turnOn()
+            HealthTopic.APP_LOCK -> if (state.isPaused) home.endPause() else home.turnOn()
             HealthTopic.LOCKED_APPS, HealthTopic.SETTINGS_APP -> select(Tab.APPS)
             HealthTopic.BACKGROUND -> PhoneAccess.openAppSettings(context)
             HealthTopic.GAPS -> openActivity(ActivityFilter.NOT_UNLOCKED)
@@ -264,13 +294,14 @@ fun WcmpShell(
 
     BackHandler(
         enabled = openPhotoId != null || openAttemptId != null || openReportId != null || isHealthOpen ||
-            tab != Tab.HOME
+            isSearchOpen || tab != Tab.HOME
     ) {
         when {
             openPhotoId != null -> openPhotoId = null
             openAttemptId != null -> openAttemptId = null
             openReportId != null -> openReportId = null
             isHealthOpen -> isHealthOpen = false
+            isSearchOpen -> isSearchOpen = false
             else -> tab = Tab.HOME
         }
     }
@@ -282,6 +313,7 @@ fun WcmpShell(
         val newSince by activity.newSince.collectAsStateWithLifecycle()
 
         val reports by activity.reports.collectAsStateWithLifecycle()
+        val savedSearches by searching.saved.collectAsStateWithLifecycle()
 
         // The open entry can disappear, for example after deleting all activity
         LaunchedEffect(attempts, openAttemptId) {
@@ -299,7 +331,7 @@ fun WcmpShell(
                     snackbar = snackbar
                 ) {
                     AnimatedContent(
-                        targetState = Place(tab, isHealthOpen, openAttemptId, openReportId),
+                        targetState = Place(tab, isHealthOpen, isSearchOpen, openAttemptId, openReportId),
                         transitionSpec = { moveBetween(initialState, targetState) },
                         label = "place"
                     ) { place ->
@@ -361,6 +393,27 @@ fun WcmpShell(
                                 )
                                 return@SaveableStateProvider
                             }
+                            if (place.isSearch) {
+                                val state by searching.uiState.collectAsStateWithLifecycle()
+                                SearchScreen(
+                                    search = search,
+                                    state = state,
+                                    saved = savedSearches,
+                                    onChange = { search = it },
+                                    onOpenSaved = ::openSearch,
+                                    onSave = searching::save,
+                                    onForget = searching::forget,
+                                    onOpen = {
+                                        when (it) {
+                                            is Found.Entry -> openAttemptId = it.id
+                                            is Found.Moment -> openReportId = it.reportId
+                                        }
+                                    },
+                                    onBack = { isSearchOpen = false },
+                                    listState = searchList
+                                )
+                                return@SaveableStateProvider
+                            }
                             when (place.tab) {
                                 Tab.HOME -> {
                                     val state by home.uiState.collectAsStateWithLifecycle()
@@ -369,18 +422,28 @@ fun WcmpShell(
                                         state = state,
                                         onTurnOn = home::turnOn,
                                         onTurnOff = home::turnOff,
+                                        onPause = home::pause,
+                                        onEndPause = home::endPause,
                                         onAllowAccess = { showDisclosure = true },
                                         onSetScreenLock = { PhoneAccess.openScreenLockSettings(context) },
                                         onAllowCamera = allowCamera,
                                         onChooseApps = { tab = Tab.APPS },
                                         onOpenAttempt = { openAttemptId = it.id },
                                         onOpenActivity = { openActivity(ActivityFilter.NOT_UNLOCKED) },
+                                        onOpenWeek = {
+                                            openSearch(
+                                                ActivitySearch(
+                                                    what = ActivitySearch.What.NOT_IN, since = ActivitySearch.Since.WEEK
+                                                )
+                                            )
+                                        },
                                         onOpenPhotos = { openActivity(ActivityFilter.PHOTOS) },
                                         onStartWatching = home::startWatching,
                                         onStopWatching = ::stopWatching,
                                         onOpenReport = { openReportId = state?.watch?.id },
                                         onOpenSettings = { tab = Tab.SETTINGS },
                                         onOpenHealth = ::openHealth,
+                                        onSearch = { openSearch(ActivitySearch()) },
                                         // Only once they have been to Android settings and it is still off
                                         onAccessHelp = if (hasAskedForAccess && canBeBlocked) {
                                             { showAccessHelp = true }
@@ -404,7 +467,9 @@ fun WcmpShell(
                                     onOpen = { openAttemptId = it.id },
                                     onOpenReport = { openReportId = it.id },
                                     newSince = newSince,
-                                    listState = activityList
+                                    listState = activityList,
+                                    savedSearches = savedSearches,
+                                    onSearch = ::openSearch
                                 )
                                 Tab.SETTINGS -> {
                                     val state by settings.uiState.collectAsStateWithLifecycle()
@@ -415,6 +480,7 @@ fun WcmpShell(
                                         onAllowCamera = allowCamera,
                                         onTakeTestPhoto = settings::takeTestPhoto,
                                         onSetTheme = settings::setTheme,
+                                        onSetPhotoAfter = settings::setPhotoAfter,
                                         onSetRelockDelay = settings::setRelockDelay,
                                         onSetKeepDays = settings::setKeepDays,
                                         onAddTile = if (PhoneAccess.canOfferTile) {
@@ -427,6 +493,13 @@ fun WcmpShell(
                                         onSetNotifiesProtection = { on ->
                                             settings.setNotifiesProtection(on)
                                             if (on && !state.canNotify) allowNotifications()
+                                        },
+                                        onSetNotifiesNewApps = { on ->
+                                            settings.setNotifiesNewApps(on)
+                                            if (on && !state.canNotify) allowNotifications()
+                                        },
+                                        onSetHearsPhoneLock = { on ->
+                                            if (on) showPhoneLockInfo = true else settings.stopHearingPhoneLock()
                                         },
                                         onAllowNotifications = ::allowNotifications,
                                         onCopyProblems = ::copyProblems,
@@ -447,6 +520,22 @@ fun WcmpShell(
                 if (photoId != null) PhotoViewer(photoId, onClose = { openPhotoId = null })
             }
         }
+    }
+
+    if (showPhoneLockInfo) {
+        PhoneLockDialog(
+            onAgree = {
+                showPhoneLockInfo = false
+                try {
+                    phoneLockRequest.launch(PhoneAccess.askForPhoneLock(context))
+                } catch (e: ActivityNotFoundException) {
+                    // Some phones say that they have this page, and then don't
+                    Problems.note("Opening Android's page for device admin apps", e)
+                    scope.launch { snackbar.showSnackbar(resources.getString(R.string.phone_lock_no_page)) }
+                }
+            },
+            onDecline = { showPhoneLockInfo = false }
+        )
     }
 
     if (showDisclosure) {

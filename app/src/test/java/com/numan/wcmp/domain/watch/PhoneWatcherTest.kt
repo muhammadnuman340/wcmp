@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.numan.wcmp.data.local.database.WcmpDatabase
+import com.numan.wcmp.data.local.database.entity.WatchMomentEntity
+import com.numan.wcmp.domain.watch.WatchMoment.Kind
 import com.numan.wcmp.domain.watch.WatchMoment.Kind.APP
 import com.numan.wcmp.domain.watch.WatchMoment.Kind.STAYED_LOCKED
 import com.numan.wcmp.domain.watch.WatchMoment.Kind.UNLOCK
@@ -56,6 +58,7 @@ class PhoneWatcherTest {
             scope = scope,
             appName = { mapOf("chat" to "Messages", "photos" to "Gallery")[it] },
             isCovered = { it in covered },
+            anyName = { mapOf("spy" to "Tracker")[it] },
             now = { clock }
         )
     }
@@ -210,6 +213,57 @@ class PhoneWatcherTest {
 
         assertEquals(START + 60_000, report().moments.single().time)
         assertEquals(60_000L, report().moments.single().lasted)
+    }
+
+    @Test
+    fun `what happens to the phone itself is noted too`() = runBlocking {
+        watcher.start()
+        at(1) { PhoneEvent.PhoneUnlocked(it) }
+        at(1) { PhoneEvent.AppShown("chat", it) }
+        at(2) { PhoneEvent.Charger(isConnected = false, it) }
+        at(3) { PhoneEvent.AppInstalled("spy", it) }
+        at(4) { PhoneEvent.AppRemoved("gone", it) }
+        at(5) { PhoneEvent.SimCard(isIn = false, it) }
+        at(6) { PhoneEvent.SwitchedOff(it) }
+        at(8) { PhoneEvent.SwitchedOn(it) }
+        at(9) { PhoneEvent.SimCard(isIn = true, it) }
+        at(10) { PhoneEvent.Charger(isConnected = true, it) }
+
+        val report = watcher.reports.first().single()
+        assertEquals(
+            listOf(
+                UNLOCK, APP, Kind.CHARGER_OUT, Kind.INSTALLED, Kind.REMOVED, Kind.SIM_OUT,
+                Kind.SWITCHED_OFF, Kind.SWITCHED_ON, Kind.SIM_IN, Kind.CHARGER_IN
+            ),
+            report.moments.map { it.kind }
+        )
+        assertEquals("Tracker", report.moments[3].appName)
+        assertEquals("Without a name there is still its id", "gone", report.moments[4].appName)
+        assertEquals("The app stayed open until the phone was switched off", 5 * 60_000L, report.moments[1].lasted)
+        assertEquals(1, report.installed)
+        assertEquals(1, report.appsOpened)
+    }
+
+    @Test
+    fun `the owner taking the phone off the charger is still the owner`() = runBlocking {
+        watcher.start()
+        at(5) { PhoneEvent.PhoneUnlocked(it) }
+        at(5) { PhoneEvent.Charger(isConnected = false, it) }
+        assertEquals(listOf(Kind.CHARGER_OUT), watcher.reports.first().single().moments.map { it.kind })
+        at(6) { PhoneEvent.AppInstalled("spy", it) }
+        assertEquals(
+            "Someone did something after all", listOf(UNLOCK, Kind.CHARGER_OUT, Kind.INSTALLED),
+            watcher.reports.first().single().moments.map { it.kind }
+        )
+    }
+
+    @Test
+    fun `something that only a newer version knows is left out`() = runBlocking {
+        watcher.start()
+        val dao = database.watchDao()
+        dao.insert(WatchMomentEntity(watchId = dao.runningId()!!, kind = "MOVED", startedAt = START))
+        at(1) { PhoneEvent.AppShown("chat", it) }
+        assertEquals(listOf(APP), watcher.reports.first().single().moments.map { it.kind })
     }
 
     private companion object {

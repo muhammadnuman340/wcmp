@@ -16,6 +16,7 @@ fun WatchReport.summary(): String {
         if (unlocks > 0) add(pluralStringResource(R.plurals.watch_unlocks, unlocks, unlocks))
         if (appsOpened > 0) add(pluralStringResource(R.plurals.watch_apps, appsOpened, appsOpened))
         if (stayedLocked > 0) add(pluralStringResource(R.plurals.watch_locked, stayedLocked, stayedLocked))
+        if (installed > 0) add(pluralStringResource(R.plurals.watch_installed, installed, installed))
     }
     return if (parts.isEmpty()) stringResource(R.string.watch_nothing) else parts.joinToString(" ")
 }

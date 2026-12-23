@@ -34,12 +34,21 @@ fun HealthTopic.icon(): Int = when (this) {
     HealthTopic.USB_DEBUGGING -> R.drawable.ic_usb
     HealthTopic.SECURITY_UPDATE -> R.drawable.ic_smartphone
     HealthTopic.ADMINS -> R.drawable.ic_shield_check
+    HealthTopic.ADVANCED_PROTECTION -> R.drawable.ic_shield_alert
 }
 
 @Composable
 fun HealthState.textOf(topic: HealthTopic): HealthText {
     val isGood = levelOf(topic) == HealthLevel.GOOD
     return when (topic) {
+        HealthTopic.ADVANCED_PROTECTION -> HealthText(
+            stringResource(R.string.health_advanced_protection),
+            stringResource(
+                if (levelOf(topic) == HealthLevel.LOOK) R.string.health_advanced_protection_blocks
+                else R.string.health_advanced_protection_will_block
+            ),
+            stringResource(R.string.health_open_security)
+        )
         HealthTopic.SCREEN_LOCK ->
             if (isGood) HealthText(stringResource(R.string.health_screen_lock))
             else HealthText(
@@ -63,9 +72,9 @@ fun HealthState.textOf(topic: HealthTopic): HealthText {
         HealthTopic.APP_LOCK ->
             if (isGood) HealthText(stringResource(R.string.health_app_lock))
             else HealthText(
-                stringResource(R.string.health_app_lock_off),
+                stringResource(if (isPaused) R.string.home_paused_title else R.string.health_app_lock_off),
                 stringResource(R.string.health_app_lock_off_body),
-                stringResource(R.string.turn_on)
+                stringResource(if (isPaused) R.string.lock_now else R.string.turn_on)
             )
         HealthTopic.LOCKED_APPS ->
             if (isGood) HealthText(

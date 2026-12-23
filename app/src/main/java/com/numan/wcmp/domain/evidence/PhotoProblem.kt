@@ -17,6 +17,8 @@ enum class PhotoProblem {
     /** The lock screen was gone before the camera was done. Android then stops the camera. */
     SCREEN_GONE,
 
+    /** Android didn't open the screen that takes the photo. Only for the phone's own lock. */
+    NO_SCREEN,
     /** The camera gave an error or took too long, for example because another app was using it. */
     CAMERA_FAILED,
 

@@ -41,6 +41,7 @@ class HealthViewModelTest {
     private val events = MutableStateFlow(emptyList<SecurityEventEntity>())
     private val photos = MutableStateFlow(listOf(photo("a"), photo("b")))
     private val keepDays = MutableStateFlow(0)
+    private val isPaused = MutableStateFlow(false)
     private var readings = PhoneReadings()
     private var check: suspend (String) -> PhotoFault? = { null }
 
@@ -48,7 +49,8 @@ class HealthViewModelTest {
         on { autoProtectionEnabled } doReturn flowOf(true)
         on { cameraEvidenceEnabled } doReturn flowOf(true)
         on { notifiesTries } doReturn flowOf(false)
-        on { notifiesProtection } doReturn flowOf(true)
+        on { notifiesProtection } doReturn flowOf(false)
+        on { notifiesNewApps } doReturn flowOf(true)
         on { keepActivityDays } doReturn keepDays
         on { observeSecurityEvents() } doReturn events
         on { observeVaultEvidence() } doReturn photos
@@ -78,7 +80,7 @@ class HealthViewModelTest {
 
     private fun TestScope.open(): HealthViewModel {
         val model = HealthViewModel(
-            security, apps, flowOf(true), { readings }, { check(it) }, background = dispatcher, now = { now }
+            security, apps, flowOf(true), isPaused, { readings }, { check(it) }, background = dispatcher, now = { now }
         )
         backgroundScope.launch { model.uiState.collect {} }
         runCurrent()
@@ -99,6 +101,19 @@ class HealthViewModelTest {
         model.refresh()
         runCurrent()
         assertEquals(true, model.uiState.value!!.phone.hasUsbDebugging)
+    }
+
+    @Test
+    fun `a pause is something to look at, even though App Lock is on`() = runTest(dispatcher) {
+        val model = open()
+        model.refresh()
+        runCurrent()
+        assertEquals(HealthLevel.GOOD, model.uiState.value!!.levelOf(HealthTopic.APP_LOCK))
+        isPaused.value = true
+        runCurrent()
+        assertEquals(true, model.uiState.value!!.isAppLockOn)
+        assertEquals(HealthLevel.LOOK, model.uiState.value!!.levelOf(HealthTopic.APP_LOCK))
+        assertEquals("One of the three notifications is on", true, model.uiState.value!!.wantsNotifications)
     }
 
     @Test

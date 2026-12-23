@@ -35,12 +35,17 @@ import com.numan.wcmp.ui.components.CardGroup
 import com.numan.wcmp.ui.components.NeonFill
 import com.numan.wcmp.ui.components.SectionTitle
 import com.numan.wcmp.ui.theme.NeonInk
+import com.numan.wcmp.ui.theme.wcmpColors
 import java.time.format.TextStyle
 import java.util.Locale
 
-/** The last seven days, with a count on the days someone did not get in. */
+/**
+ * The last seven days, with a count on the days someone did not get in.
+ *
+ * @param usualTries how many earlier weeks had, when this one stands out.
+ */
 @Composable
-fun WeekStrip(week: List<DayTries>, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun WeekStrip(week: List<DayTries>, usualTries: Int?, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val total = week.sumOf { it.count }
     val busyDays = week.filter { it.count > 0 }
         .map { stringResource(R.string.home_week_day, dayName(it.day), it.count) }
@@ -60,6 +65,15 @@ fun WeekStrip(week: List<DayTries>, onClick: () -> Unit, modifier: Modifier = Mo
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = CardEdge)
             )
+            if (usualTries != null) {
+                Text(
+                    if (usualTries == 0) stringResource(R.string.home_week_unusual)
+                    else stringResource(R.string.home_week_unusual_than, usualTries),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.wcmpColors.warning,
+                    modifier = Modifier.padding(horizontal = CardEdge)
+                )
+            }
             Row(
                 Modifier
                     .fillMaxWidth()

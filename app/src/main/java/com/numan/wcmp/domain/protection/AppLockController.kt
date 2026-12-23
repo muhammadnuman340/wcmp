@@ -37,6 +37,8 @@ class AppLockController(
     private val sessionManager: SecuritySessionManager? = null,
     /** How long an app stays open to come back to after leaving it. */
     private val relockAfterMillis: () -> Long = { 0L },
+    /** Whether the owner wants locked apps to open without asking for now. */
+    private val isPaused: () -> Boolean = { false },
     private val onUnlocked: (packageName: String) -> Unit = {},
     /** Someone did not get in. Called once it is saved, with its photo if there is one. */
     private val onFailedTry: suspend (appName: String?) -> Unit = {},
@@ -66,6 +68,9 @@ class AppLockController(
 
     fun isUnlocked(packageName: String): Boolean = unlockedUntil[packageName]?.let { now() < it } == true
 
+    /** Whether this app opens without asking right now. */
+    fun isOpen(packageName: String): Boolean = isPaused() || isUnlocked(packageName)
+
     private val appLabels = ConcurrentHashMap<String, String>()
 
     fun onProtectedAppAccessed(app: ForegroundApp) {
@@ -76,7 +81,7 @@ class AppLockController(
                 val decision = policy.requiresAuthentication(
                     packageName = app.packageName,
                     isProtected = true,
-                    isAppLockEnabled = isAppLockEnabled,
+                    isAppLockEnabled = isAppLockEnabled && !isPaused(),
                     currentSession = if (isUnlocked(app.packageName)) AppLockSession(app.packageName) else null
                 )
                 when (decision) {

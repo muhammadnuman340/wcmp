@@ -2,7 +2,9 @@ package com.numan.wcmp.data
 
 import android.content.Context
 import android.os.SystemClock
+import com.numan.wcmp.R
 import com.numan.wcmp.core.access.PhoneAccess
+import com.numan.wcmp.core.apps.appLabel
 import com.numan.wcmp.core.apps.openableAppName
 import com.numan.wcmp.core.evidence.AndroidCameraCaptureStrategy
 import com.numan.wcmp.core.monitoring.AccessibilityForegroundMonitor
@@ -22,20 +24,27 @@ import com.numan.wcmp.domain.evidence.DefaultEvidenceCaptureCoordinator
 import com.numan.wcmp.domain.evidence.EvidenceCaptureCoordinator
 import com.numan.wcmp.domain.evidence.EvidencePolicy
 import com.numan.wcmp.domain.evidence.EvidenceType
+import com.numan.wcmp.domain.evidence.PhotoProblem
 import com.numan.wcmp.domain.protection.AppLockController
 import com.numan.wcmp.domain.protection.DefaultAppLockPolicy
 import com.numan.wcmp.domain.protection.DefaultAppLockPresenter
 import com.numan.wcmp.domain.protection.GapCause
+import com.numan.wcmp.domain.protection.LockPause
+import com.numan.wcmp.domain.protection.PhoneLockLog
 import com.numan.wcmp.domain.protection.ProtectionLog
 import com.numan.wcmp.domain.security.SecurityEngine
 import com.numan.wcmp.domain.security.SecurityEventProcessor
 import com.numan.wcmp.domain.security.SecuritySessionManager
+import com.numan.wcmp.domain.watch.PhoneEvent
 import com.numan.wcmp.domain.watch.PhoneWatcher
+import com.numan.wcmp.feature.phonelock.PhoneLockPhotoActivity
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -68,9 +77,17 @@ object WcmpRepositoryProvider {
     @Volatile
     private var phoneWatcher: PhoneWatcher? = null
 
+    @Volatile
+    private var phoneLockLog: PhoneLockLog? = null
+
     /** 0, the strictest, until the owner's choice has been read. */
     @Volatile
     private var relockAfterMillis = 0L
+
+    /** How many wrong fingers or faces a locked app allows before the try has failed. */
+    @Volatile
+    var photoAfter = WcmpPreferences.DEFAULT_PHOTO_AFTER
+        private set
 
     @Volatile
     private var securitySessionManager: SecuritySessionManager? = null
@@ -118,18 +135,14 @@ object WcmpRepositoryProvider {
                 coroutineScope = sharedSupervisorScope,
                 sessionManager = getSecuritySessionManager(),
                 relockAfterMillis = { relockAfterMillis },
+                isPaused = lockPause::isOn,
                 onUnlocked = AccessibilityForegroundMonitor::onLockedAppOpened,
-                onFailedTry = { appName ->
-                    val security = getSecurityRepository(appContext)
-                    if (security.notifiesTries.first()) {
-                        val count = security.countFailedTriesSince(security.activitySeenAt.first())
-                        WcmpNotifications(appContext).showTries(count, appName)
-                    }
-                }
+                onFailedTry = { appName -> tellAboutTry(appContext, appName) }
             ).also {
                 appLockController = it
-                val delay = getSecurityRepository(appContext).relockDelay
-                sharedSupervisorScope.launch { delay.collect { relockAfterMillis = it.millis } }
+                val security = getSecurityRepository(appContext)
+                sharedSupervisorScope.launch { security.relockDelay.collect { relockAfterMillis = it.millis } }
+                sharedSupervisorScope.launch { security.photoAfter.collect { photoAfter = it } }
             }
         }
     }
@@ -161,11 +174,58 @@ object WcmpRepositoryProvider {
                 dao = WcmpDatabaseProvider.getDatabase(appContext).watchDao(),
                 scope = sharedSupervisorScope,
                 appName = { openableAppName(appContext, it) },
-                isCovered = getSecurityEngine(appContext)::isCovered
+                isCovered = getSecurityEngine(appContext)::isCovered,
+                anyName = { packageName ->
+                    appLabel(appContext, packageName)
+                        // WCMP's own list still has an app that was removed a moment ago
+                        ?: getProtectedAppsRepository(appContext).observeInstalledApps().first()
+                            .find { it.packageName == packageName }?.name
+                }
             ).also {
                 phoneWatcher = it
             }
         }
+    }
+
+    fun getPhoneLockLog(context: Context): PhoneLockLog {
+        val appContext = context.applicationContext
+        return phoneLockLog ?: synchronized(this) {
+            phoneLockLog ?: PhoneLockLog(
+                events = WcmpDatabaseProvider.getDatabase(appContext).securityEventDao(),
+                evidence = getEvidenceCaptureCoordinator(appContext),
+                photoAfter = { getSecurityRepository(appContext).photoAfter.first() },
+                whyNoPhoto = {
+                    when {
+                        !getSecurityRepository(appContext).cameraEvidenceEnabled.first() -> PhotoProblem.SWITCHED_OFF
+                        !PhoneAccess.canUseCamera(appContext) -> PhotoProblem.NOT_ALLOWED
+                        else -> null
+                    }
+                },
+                openPhotoScreen = { PhoneLockPhotoActivity.open(appContext, it) },
+                onFailedTry = { tellAboutTry(appContext, appContext.getString(R.string.your_phone)) },
+                scope = sharedSupervisorScope
+            ).also { log ->
+                phoneLockLog = log
+                // Android only says so itself when it was the PIN, not for a finger or a face
+                sharedSupervisorScope.launch {
+                    AccessibilityForegroundMonitor.events.filterIsInstance<PhoneEvent.PhoneUnlocked>()
+                        .collect { log.onUnlocked() }
+                }
+            }
+        }
+    }
+
+    /** Runs to its end even if whoever asked is gone by then. */
+    fun inPhoneLockLog(context: Context, what: suspend PhoneLockLog.() -> Unit): Job {
+        val log = getPhoneLockLog(context)
+        return sharedSupervisorScope.launch { log.what() }
+    }
+
+    private suspend fun tellAboutTry(context: Context, what: String?) {
+        val security = getSecurityRepository(context)
+        if (!security.notifiesTries.first()) return
+        val count = security.countFailedTriesSince(security.activitySeenAt.first())
+        WcmpNotifications(context).showTries(count, what)
     }
 
     /** Not kept, because only the application runs it, for as long as WCMP does. */
@@ -180,9 +240,11 @@ object WcmpRepositoryProvider {
                 .map { it.isNotEmpty() }.distinctUntilChanged(),
             signsOfLife = AccessibilityForegroundMonitor.screenOff,
             isAccessAllowed = { PhoneAccess.isAccessibilityAllowed(appContext) },
+            isPaused = lockPause.current.map { it != null }.distinctUntilChanged(),
             onStopped = { cause ->
                 // Nobody needs to be told about what they just did in WCMP
-                if (cause != GapCause.LOCK_OFF && security.notifiesProtection.first()) {
+                val isOwnChoice = cause == GapCause.LOCK_OFF || cause == GapCause.PAUSED
+                if (!isOwnChoice && security.notifiesProtection.first()) {
                     notifications.showProtectionStopped()
                 }
             },
@@ -244,6 +306,41 @@ object WcmpRepositoryProvider {
             }
         }
     }
+
+    /** Offers to lock each app that is installed, if the owner wants that. Runs for as long as WCMP does. */
+    suspend fun offerToLockNewApps(context: Context) {
+        val appContext = context.applicationContext
+        val security = getSecurityRepository(appContext)
+        val notifications = WcmpNotifications(appContext)
+        AccessibilityForegroundMonitor.events.collect { event ->
+            if (event is PhoneEvent.AppRemoved) notifications.hideNewApp(event.packageName)
+            if (event !is PhoneEvent.AppInstalled) return@collect
+            if (!security.notifiesNewApps.first() || !security.autoProtectionEnabled.first()) return@collect
+            val name = openableAppName(appContext, event.packageName) ?: return@collect
+            notifications.showNewApp(event.packageName, name)
+        }
+    }
+
+    /** Locks an app that was just installed. Runs to its end even if whoever asked is gone by then. */
+    fun lockNewApp(context: Context, packageName: String): Job {
+        val appContext = context.applicationContext
+        return sharedSupervisorScope.launch {
+            val apps = getProtectedAppsRepository(appContext)
+            // WCMP's own list may not have it yet
+            apps.refreshInstalledApps()
+            apps.setProtected(packageName, true)
+            val name = apps.observeProtectedAppsOnly().first().find { it.packageName == packageName }?.name
+            val notifications = WcmpNotifications(appContext)
+            if (name != null) notifications.showNewAppLocked(packageName, name) else notifications.hideNewApp(packageName)
+        }
+    }
+
+    /** A pause in locking. Lost when the process ends, and then apps are locked again. */
+    val lockPause = LockPause(
+        sharedSupervisorScope,
+        elapsed = SystemClock::elapsedRealtime,
+        onOver = AccessibilityForegroundMonitor::checkAgain
+    )
 
     /** Whether WCMP itself is unlocked. Lost when the process ends, so it always starts locked. */
     val wcmpLock = WcmpLock(now = SystemClock::elapsedRealtime)

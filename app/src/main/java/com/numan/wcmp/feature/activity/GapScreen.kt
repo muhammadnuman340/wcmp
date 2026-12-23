@@ -63,6 +63,7 @@ fun GapScreen(
                 GapCause.LOCK_OFF -> stringResource(R.string.gap_lock_off)
                 GapCause.FOUND_OFF -> stringResource(R.string.gap_found_off)
                 GapCause.NOT_RUNNING -> stringResource(R.string.gap_not_running)
+                GapCause.PAUSED -> stringResource(R.string.gap_paused)
                 null -> stringResource(R.string.gap_unknown)
             },
             style = MaterialTheme.typography.bodyLarge,

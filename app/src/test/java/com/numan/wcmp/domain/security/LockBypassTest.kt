@@ -48,6 +48,7 @@ class LockBypassTest {
     private lateinit var controller: AppLockController
     private lateinit var engine: SecurityEngine
     private var relockAfter = 0L
+    private var isPaused = false
     private var clock = 5_000L
 
     @Before
@@ -66,6 +67,7 @@ class LockBypassTest {
             },
             coroutineScope = scope,
             relockAfterMillis = { relockAfter },
+            isPaused = { isPaused },
             now = { clock }
         )
         engine = SecurityEngine(
@@ -135,6 +137,24 @@ class LockBypassTest {
         controller.onAuthenticationCompleted("chat", AuthenticationResult.SUCCESS)
         monitor.open("launcher")
         assertTrue(engine.isCovered("chat"))
+        monitor.open("chat")
+        assertEquals(listOf("chat", "chat"), lockScreens)
+    }
+
+    @Test
+    fun `a pause opens everything, and leaves nothing open behind it`() {
+        lockChat()
+        isPaused = true
+        monitor.open("chat")
+        assertEquals(emptyList<String>(), lockScreens)
+        assertFalse("Watch my phone has to say that it was opened", engine.isCovered("chat"))
+
+        // The end of a pause has the app in front looked at again
+        isPaused = false
+        monitor.open("chat")
+        assertEquals(listOf("chat"), lockScreens)
+        assertTrue(engine.isCovered("chat"))
+        monitor.open("launcher")
         monitor.open("chat")
         assertEquals(listOf("chat", "chat"), lockScreens)
     }

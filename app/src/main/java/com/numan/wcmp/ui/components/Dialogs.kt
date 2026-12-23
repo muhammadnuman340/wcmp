@@ -114,6 +114,20 @@ fun AccessibilityDisclosureDialog(onAgree: () -> Unit, onDecline: () -> Unit) {
     )
 }
 
+/** Says what Android's own page doesn't, before the owner is sent there. */
+@Composable
+fun PhoneLockDialog(onAgree: () -> Unit, onDecline: () -> Unit) {
+    ConfirmDialog(
+        title = stringResource(R.string.phone_lock_ask_title),
+        body = stringResource(R.string.phone_lock_ask_body),
+        confirm = stringResource(R.string.phone_lock_ask_agree),
+        dismiss = stringResource(R.string.phone_lock_ask_decline),
+        confirmColor = MaterialTheme.colorScheme.primary,
+        onConfirm = onAgree,
+        onDismiss = onDecline
+    )
+}
+
 @Composable
 private fun DialogButton(
     text: String,

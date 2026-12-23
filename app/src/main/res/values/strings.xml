@@ -74,6 +74,8 @@
         <item quantity="one">%d try that didn\'t get in.</item>
         <item quantity="other">%d tries that didn\'t get in.</item>
     </plurals>
+    <string name="home_week_unusual">More than usual. The weeks before had almost none.</string>
+    <string name="home_week_unusual_than">More than usual. The weeks before had about %1$d each.</string>
     <string name="home_week_day">%1$s: %2$d</string>
     <string name="tile_apps">Locked apps</string>
     <string name="tile_new">New tries</string>
@@ -85,6 +87,16 @@
     <string name="open_app_info">Open App info</string>
     <string name="turn_on">Turn on App Lock</string>
     <string name="turn_off">Turn off</string>
+    <string name="pause">Pause</string>
+    <string name="lock_now">Lock now</string>
+    <string name="pause_title">Pause locking?</string>
+    <string name="pause_body">Locked apps open without asking for a while, then lock again by themselves. Activity notes the pause.</string>
+    <string name="pause_until_screen_off">Until the screen turns off</string>
+    <string name="pause_quarter_hour">For 15 minutes</string>
+    <string name="pause_hour">For 1 hour</string>
+    <string name="home_paused_title">Locking is paused</string>
+    <string name="home_paused_until">Your apps open without asking until %1$s.</string>
+    <string name="home_paused_until_screen_off">Your apps open without asking until the screen turns off.</string>
     <string name="keep_on">Keep it on</string>
     <string name="turn_off_title">Turn off App Lock?</string>
     <string name="turn_off_body">Every app will open without a check until you turn it on again.</string>
@@ -101,7 +113,7 @@
     <!-- Watch my phone -->
     <string name="watch_tile">Watch my phone</string>
     <string name="watch_off_title">Leaving your phone?</string>
-    <string name="watch_off_body">WCMP can note each unlock and every app that\'s opened until you\'re back.</string>
+    <string name="watch_off_body">WCMP can note each unlock, each app that\'s opened or installed, and changes to the charger, SIM card and power until you\'re back.</string>
     <string name="watch_start">Watch my phone</string>
     <string name="watch_on_title">Watching since %1$s</string>
     <string name="watch_blind_title">Watching is paused</string>
@@ -122,6 +134,10 @@
         <item quantity="one">%d try stayed locked.</item>
         <item quantity="other">%d tries stayed locked.</item>
     </plurals>
+    <plurals name="watch_installed">
+        <item quantity="one">%d new app.</item>
+        <item quantity="other">%d new apps.</item>
+    </plurals>
     <string name="watch_period">%1$s to %2$s</string>
     <string name="watch_under_minute">under a minute</string>
     <string name="watch_minutes">%1$d min</string>
@@ -134,12 +150,21 @@
     <string name="report_order">What happened</string>
     <string name="report_empty">Your phone wasn\'t unlocked and no app was opened.</string>
     <string name="report_note">Your own last unlock is left out. WCMP can\'t tell who used the phone, only what was opened.</string>
+    <string name="report_note_charger">A power cut also shows as a disconnected charger.</string>
     <string name="report_delete">Delete this report</string>
     <string name="report_delete_title">Delete this report?</string>
     <string name="report_delete_body">It will be gone for good.</string>
     <string name="moment_unlocked">Phone unlocked</string>
     <string name="moment_opened">%1$s opened</string>
     <string name="moment_locked">%1$s stayed locked</string>
+    <string name="moment_charger_in">Charger connected</string>
+    <string name="moment_charger_out">Charger disconnected</string>
+    <string name="moment_sim_in">SIM card put in or switched on</string>
+    <string name="moment_sim_out">SIM card taken out or switched off</string>
+    <string name="moment_switched_off">Phone switched off</string>
+    <string name="moment_switched_on">Phone switched on</string>
+    <string name="moment_installed">%1$s installed</string>
+    <string name="moment_removed">%1$s removed</string>
     <string name="moment_time_and_length">%1$s, %2$s</string>
 
     <!-- Apps -->
@@ -168,6 +193,7 @@
     <string name="activity_reports">Reports</string>
     <string name="photos_empty_title">No photos yet</string>
     <string name="photos_empty_body">When someone can\'t unlock one of your apps, their photo will be here.</string>
+    <string name="reports_summary">Summary</string>
     <string name="reports_empty_title">No reports yet</string>
     <string name="reports_empty_body">Turn on Watch my phone on Home before you leave your phone somewhere.</string>
     <string name="activity_new">New</string>
@@ -183,6 +209,12 @@
     <string name="attempt_unlocked">Unlocked %1$s</string>
     <string name="attempt_not_checked">Couldn\'t check who opened %1$s</string>
     <string name="attempt_test_photo">Test photo</string>
+    <string name="attempt_phone_lock">Failed to unlock your phone</string>
+    <plurals name="tries_at">
+        <item quantity="one">%1$d wrong try, %2$s</item>
+        <item quantity="other">%1$d wrong tries, %2$s</item>
+    </plurals>
+    <string name="your_phone">your phone</string>
     <string name="gap_title">Your apps weren\'t locked</string>
     <string name="gap_from_to">%1$s to %2$s</string>
     <string name="gap_since">Since %1$s</string>
@@ -194,6 +226,7 @@
     <string name="gap_last_seen">Last seen working</string>
     <string name="gap_access_off">WCMP\'s access was turned off in Android settings. If that wasn\'t you, lock the Settings app under Apps, so it asks first next time.</string>
     <string name="gap_lock_off">App Lock was turned off in WCMP.</string>
+    <string name="gap_paused">Locking was paused in WCMP.</string>
     <string name="gap_found_off">WCMP was stopped and lost its access, for example with Force stop in Android settings. If that wasn\'t you, lock the Settings app under Apps, so it asks first next time.</string>
     <string name="gap_not_running">WCMP\'s access was on, but Android wasn\'t running it. Some phones do this to save battery.</string>
     <string name="gap_unknown">WCMP wasn\'t able to lock your apps.</string>
@@ -203,11 +236,16 @@
     <string name="no_photo_switched_off">No photo, because photos were switched off. You can turn them on in Settings.</string>
     <string name="no_photo_not_allowed">No photo, because WCMP wasn\'t allowed to use the camera. You can allow it in Settings.</string>
     <string name="no_photo_screen_gone">No photo. The lock screen closed before the camera could take one.</string>
+    <string name="no_photo_first_try">No photo. There were fewer wrong tries than you chose in Settings.</string>
+    <string name="no_photo_no_screen">No photo. Android didn\'t let WCMP open the screen that takes it.</string>
     <string name="no_photo_camera_failed">No photo, because the camera didn\'t work. Another app may have been using it.</string>
     <string name="no_photo_not_saved">A photo was taken, but it couldn\'t be encrypted, so WCMP deleted it.</string>
     <string name="detail_app">App</string>
     <string name="detail_when">When</string>
     <string name="detail_photo">Photo</string>
+    <string name="phone_lock_tries">Wrong PIN, pattern or password</string>
+    <string name="phone_lock_tries_until">%1$d, the last one at %2$s</string>
+    <string name="phone_lock_after">Unlocked after that</string>
     <string name="detail_photo_kept">Encrypted on this phone</string>
     <string name="photo_description">Front camera photo from this try</string>
     <string name="photo_open">See it full screen</string>
@@ -233,9 +271,29 @@
     <string name="relock_five_minutes">5 minutes after I leave it</string>
     <string name="settings_tile">Add a quick settings button</string>
     <string name="settings_tile_body">Start Watch my phone with one tap</string>
+    <string name="settings_phone_lock">Your phone\'s own lock</string>
+    <string name="settings_wrong_tries">Wrong tries</string>
+    <string name="settings_wrong_tries_body">Notes each wrong PIN, pattern or password on your phone\'s lock, and takes a photo</string>
+    <string name="phone_lock_ask_title">Wrong tries at your phone\'s lock</string>
+    <string name="phone_lock_ask_body">Android only tells an app about wrong tries when you make it a device admin app. WCMP uses that for one thing: to note when a wrong PIN, pattern or password is entered on your phone\'s lock, and when the phone is unlocked after that.\n\nAfter two wrong tries, or the number you choose under Photos, WCMP covers the lock for a moment to take a photo. It never learns what was typed. Android doesn\'t report a wrong finger or face.\n\nThe next page is Android\'s own. It also speaks of locking and erasing the phone. WCMP doesn\'t ask for that and can\'t do it.\n\nWhile this is on, Android wants it switched off before WCMP can be uninstalled.</string>
+    <string name="phone_lock_ask_agree">Continue</string>
+    <string name="phone_lock_ask_decline">Not now</string>
+    <!-- Shown by Android on its own page -->
+    <string name="phone_lock_admin">Notes wrong PINs, patterns and passwords on this phone\'s lock. WCMP can\'t see what was typed, and it can\'t lock or erase the phone.</string>
+    <string name="phone_lock_no_page">This phone doesn\'t have the page where you can allow that.</string>
+    <string name="phone_lock_off_warning">WCMP will no longer notice wrong tries at this phone\'s lock.</string>
+    <string name="phone_lock_photo_title">That didn\'t unlock the phone</string>
+    <string name="phone_lock_photo_body">WCMP is taking a photo. The phone\'s lock comes back in a moment.</string>
     <string name="settings_photos">Photos</string>
     <string name="settings_take_photos">Photo after a failed unlock</string>
     <string name="settings_take_photos_body">Also when someone goes back without unlocking. Someone who leaves very quickly can be missed.</string>
+    <string name="settings_photo_after">Take it after</string>
+    <plurals name="wrong_tries">
+        <item quantity="one">%d wrong try</item>
+        <item quantity="other">%d wrong tries</item>
+    </plurals>
+    <string name="photo_after_title">Take a photo after</string>
+    <string name="photo_after_body">Counts wrong fingers and faces on a locked app, and wrong PINs, patterns and passwords on your phone\'s own lock if you turned that on. The first one is often your own.</string>
     <string name="settings_test_photo">Take a test photo</string>
     <string name="settings_test_photo_body">Checks that the front camera works</string>
     <string name="settings_test_photo_taking">Taking the photo</string>
@@ -248,6 +306,13 @@
     <string name="notify_tries_body">When someone couldn\'t unlock an app. Makes no sound.</string>
     <string name="notify_protection">Protection stopped</string>
     <string name="notify_protection_body">When WCMP can no longer lock your apps</string>
+    <string name="notify_new_apps">New apps</string>
+    <string name="notify_new_apps_body">Offers to lock an app right after it was installed</string>
+    <string name="notify_new_app">%1$s was installed</string>
+    <string name="notify_new_app_text">Do you want to lock it?</string>
+    <string name="notify_new_app_lock">Lock it</string>
+    <string name="notify_new_app_locked">%1$s is locked now</string>
+    <string name="notify_new_app_locked_text">You can change that in WCMP under Apps.</string>
     <string name="notify_blocked">Android is blocking these</string>
     <string name="notify_blocked_body">Tap to allow notifications from WCMP</string>
     <string name="notify_one_try">Someone tried to open %1$s</string>
@@ -299,7 +364,55 @@
     <string name="accessibility_disclosure_agree">Agree</string>
     <string name="accessibility_disclosure_decline">No thanks</string>
     <string name="privacy_policy_title">Privacy policy</string>
-    <string name="privacy_policy_body">WCMP is made by NumanX Studio. It keeps your data on your phone. It has no account, ads or analytics, and we never receive your data.\n\nApp activity: with Accessibility access, WCMP sees which app is on screen so it can lock the apps you choose. It logs when protected apps are opened and whether unlocking worked, and when your apps stopped being locked. It does not read text or passwords.\n\nWatch my phone: only while you turn this on, WCMP saves each time the phone is unlocked, and the name, time and length of use of every app that is opened. It stops when you turn it off.\n\nInstalled apps: WCMP lists the apps you can launch so that you can choose which to protect.\n\nCamera: if you allow it, WCMP takes a front camera photo when unlocking a protected app fails or is cancelled, or when you ask it to. If you save a copy of a photo to your gallery, that copy is not encrypted and other apps can see it.\n\nNotifications: only if you turn them on. They can name the app that someone tried to open, and never show a photo.\n\nErrors: WCMP keeps a list of errors it ran into, so that you can copy it from Settings. It is never sent anywhere.\n\nHealth check: when you open it, WCMP reads some settings of this phone, such as whether it has a screen lock and which other apps can read your screen or notifications. It shows them to you, and does not save or send them.\n\nStorage: photos are encrypted with a key held by Android Keystore. The activity log is kept in the app\'s private storage. Nothing is included in Android backups.\n\nDeleting data: you can delete single entries in Activity, or all of them in Settings. You can also have WCMP delete old activity by itself. Uninstalling WCMP deletes everything except photo copies in your gallery.\n\nPermissions: every permission is optional and can be removed in Android settings.\n\nUse WCMP only on a phone that you own. Laws on taking photos of other people differ by country.\n\nContact: numanxstudio@gmail.com</string>
+    <string name="privacy_policy_body">WCMP is made by NumanX Studio. It keeps your data on your phone. It has no account, ads or analytics, and we never receive your data.\n\nApp activity: with Accessibility access, WCMP sees which app is on screen so it can lock the apps you choose. It logs when protected apps are opened and whether unlocking worked, and when your apps stopped being locked. It does not read text or passwords.\n\nWatch my phone: only while you turn this on, WCMP saves each time the phone is unlocked, and the name, time and length of use of every app that is opened. It also saves when an app is installed or removed, when the charger is connected or disconnected, when a SIM card is taken out or put in, and when the phone is switched off or on. It stops when you turn it off.\n\nPhone lock: only if you turn this on, Android tells WCMP when a wrong PIN, pattern or password is entered on this phone\'s lock, and when the phone is unlocked after that. WCMP saves the time and the number of tries, and takes a front camera photo after as many as you choose. It never learns what was typed.\n\nInstalled apps: WCMP lists the apps you can launch so that you can choose which to protect. If you turn on the offer for new apps, it also notices when an app is installed, to show you a notification.\n\nCamera: if you allow it, WCMP takes a front camera photo when unlocking a protected app fails or is cancelled, on wrong tries at your phone\'s lock if you turned that on, or when you ask it to. If you save a copy of a photo to your gallery, that copy is not encrypted and other apps can see it.\n\nNotifications: only if you turn them on. They can name the app that someone tried to open or that was installed, and never show a photo.\n\nErrors: WCMP keeps a list of errors it ran into, so that you can copy it from Settings. It is never sent anywhere.\n\nHealth check: when you open it, WCMP reads some settings of this phone, such as whether it has a screen lock, whether Android\'s Advanced Protection is on and which other apps can read your screen or notifications. It shows them to you, and does not save or send them.\n\nStorage: photos are encrypted with a key held by Android Keystore. The activity log and your saved searches are kept in the app\'s private storage. Nothing is included in Android backups.\n\nDeleting data: you can delete single entries in Activity, or all of them in Settings. You can also have WCMP delete old activity by itself. Uninstalling WCMP deletes everything except photo copies in your gallery.\n\nPermissions: every permission is optional and can be removed in Android settings.\n\nUse WCMP only on a phone that you own. Laws on taking photos of other people differ by country.\n\nContact: numanxstudio@gmail.com</string>
+
+    <!-- Search in Activity -->
+    <string name="search_open">Search</string>
+    <string name="search_hint">App, day or word</string>
+    <string name="search_what">What happened</string>
+    <string name="search_when">When</string>
+    <string name="search_hours">Time of day</string>
+    <string name="search_app">App</string>
+    <string name="search_any">Any</string>
+    <string name="search_photo">With a photo</string>
+    <string name="search_not_in">Didn\'t get in</string>
+    <string name="search_got_in">Got in</string>
+    <string name="search_away">While you were away</string>
+    <string name="search_not_locked">Not locked or checked</string>
+    <string name="search_week">Last 7 days</string>
+    <string name="search_month">Last 30 days</string>
+    <string name="search_morning">Morning</string>
+    <string name="search_afternoon">Afternoon</string>
+    <string name="search_evening">Evening</string>
+    <string name="search_night">Night</string>
+    <string name="search_hours_from_to">%1$s, %2$s to %3$s</string>
+    <string name="search_quoted">“%1$s”</string>
+    <string name="search_saved">Saved searches</string>
+    <string name="search_new">%1$d new</string>
+    <string name="search_save">Save this search</string>
+    <string name="search_forget">Remove from saved searches</string>
+    <plurals name="search_found">
+        <item quantity="one">%d entry</item>
+        <item quantity="other">%d entries</item>
+    </plurals>
+    <plurals name="search_not_in_count">
+        <item quantity="one">%d time someone didn\'t get in.</item>
+        <item quantity="other">%d times someone didn\'t get in.</item>
+    </plurals>
+    <plurals name="search_away_count">
+        <item quantity="one">%d thing noted while you were away.</item>
+        <item quantity="other">%d things noted while you were away.</item>
+    </plurals>
+    <plurals name="search_photo_count">
+        <item quantity="one">%d photo.</item>
+        <item quantity="other">%d photos.</item>
+    </plurals>
+    <string name="search_most_often">Most often: %1$s.</string>
+    <string name="search_app_count">%1$s (%2$d)</string>
+    <string name="search_busiest">Mostly between %1$s and %2$s</string>
+    <string name="search_nothing_title">Nothing found</string>
+    <string name="search_nothing_body">Try fewer words, or take a choice away.</string>
+    <string name="search_clear">Start again</string>
 
     <!-- Health check -->
     <string name="health_title">Health check</string>
@@ -420,6 +533,9 @@
     <string name="health_no_admins">No device admin apps</string>
     <string name="health_admins">Device admin apps</string>
     <string name="health_admins_body">%1$s. They can have powers such as locking or erasing the phone.</string>
+    <string name="health_advanced_protection">Android\'s Advanced Protection is on</string>
+    <string name="health_advanced_protection_blocks">On this version of Android it takes away the access that App Lock needs. You can only use one of the two.</string>
+    <string name="health_advanced_protection_will_block">It works together with WCMP on this phone. From Android 17 on, it takes away the access that App Lock needs.</string>
     <string name="health_open_security">Open Security settings</string>
     <string name="health_not_told">This phone doesn\'t tell WCMP which apps these are. Look at Android\'s own list.</string>
     <string name="health_only_built_in">Only apps that came with the phone: %1$s</string>

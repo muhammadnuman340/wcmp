@@ -13,6 +13,9 @@ import kotlinx.coroutines.flow.map
 class WcmpPreferences(private val context: Context) {
 
     companion object {
+        /** The first wrong try is too often the owner's. */
+        const val DEFAULT_PHOTO_AFTER = 2
+
         val PROTECTION_MODE = stringPreferencesKey("protection_mode")
         val AUTO_PROTECTION = booleanPreferencesKey("auto_protection")
         val MOTION_DETECTION = booleanPreferencesKey("motion_detection")
@@ -21,13 +24,17 @@ class WcmpPreferences(private val context: Context) {
         val NOTIFICATION_ALERTS = booleanPreferencesKey("notification_alerts")
         val NOTIFIES_TRIES = booleanPreferencesKey("notifies_tries")
         val NOTIFIES_PROTECTION = booleanPreferencesKey("notifies_protection")
+        val NOTIFIES_NEW_APPS = booleanPreferencesKey("notifies_new_apps")
         val PROTECTED_AT = longPreferencesKey("protected_at")
         val ANIMATIONS = booleanPreferencesKey("animations")
         val THEME = stringPreferencesKey("theme")
         val WELCOME_SEEN = booleanPreferencesKey("welcome_seen")
         val RELOCK_DELAY = stringPreferencesKey("relock_delay")
+        val PHOTO_AFTER = intPreferencesKey("photo_after")
         val KEEP_ACTIVITY_DAYS = intPreferencesKey("keep_activity_days")
         val ACTIVITY_SEEN_AT = longPreferencesKey("activity_seen_at")
+        val SAVED_SEARCHES = stringPreferencesKey("saved_searches")
+        val START_COUNT = intPreferencesKey("start_count")
         val CAMERA_EVIDENCE = booleanPreferencesKey("camera_evidence")
         val AUDIO_EVIDENCE = booleanPreferencesKey("audio_evidence")
         val LOCATION_EVIDENCE = booleanPreferencesKey("location_evidence")
@@ -83,7 +90,7 @@ class WcmpPreferences(private val context: Context) {
         context.dataStore.edit { it[LOCATION_EVIDENCE] = enabled }
     }
 
-    /** Both off until the owner switches them on, which is also when Android asks for permission. */
+    /** All off until the owner switches them on, which is also when Android asks for permission. */
     val notifiesTries: Flow<Boolean> = context.dataStore.data.map { it[NOTIFIES_TRIES] ?: false }
     suspend fun setNotifiesTries(on: Boolean) {
         context.dataStore.edit { it[NOTIFIES_TRIES] = on }
@@ -94,9 +101,20 @@ class WcmpPreferences(private val context: Context) {
         context.dataStore.edit { it[NOTIFIES_PROTECTION] = on }
     }
 
+    val notifiesNewApps: Flow<Boolean> = context.dataStore.data.map { it[NOTIFIES_NEW_APPS] ?: false }
+    suspend fun setNotifiesNewApps(on: Boolean) {
+        context.dataStore.edit { it[NOTIFIES_NEW_APPS] = on }
+    }
+
     val protectedAt: Flow<Long> = context.dataStore.data.map { it[PROTECTED_AT] ?: 0L }
     suspend fun setProtectedAt(time: Long) {
         context.dataStore.edit { it[PROTECTED_AT] = time }
+    }
+
+    /** After how many wrong tries a photo is taken. */
+    val photoAfter: Flow<Int> = context.dataStore.data.map { (it[PHOTO_AFTER] ?: DEFAULT_PHOTO_AFTER).coerceAtLeast(1) }
+    suspend fun setPhotoAfter(tries: Int) {
+        context.dataStore.edit { it[PHOTO_AFTER] = tries }
     }
 
     val relockDelay: Flow<RelockDelay> =
@@ -120,6 +138,22 @@ class WcmpPreferences(private val context: Context) {
     val activitySeenAt: Flow<Long> = context.dataStore.data.map { it[ACTIVITY_SEEN_AT] ?: 0L }
     suspend fun setActivitySeenAt(time: Long) {
         context.dataStore.edit { it[ACTIVITY_SEEN_AT] = time }
+    }
+
+    /** Searches in Activity that the owner keeps, as SavedSearches writes them. */
+    val savedSearches: Flow<String?> = context.dataStore.data.map { it[SAVED_SEARCHES] }
+    suspend fun changeSavedSearches(edit: (String?) -> String) {
+        context.dataStore.edit { it[SAVED_SEARCHES] = edit(it[SAVED_SEARCHES]) }
+    }
+
+    /** Keeps how often the phone was started, and gives back what was kept before. */
+    suspend fun replaceStartCount(count: Int): Int {
+        var before = 0
+        context.dataStore.edit {
+            before = it[START_COUNT] ?: 0
+            it[START_COUNT] = count
+        }
+        return before
     }
 
     val theme: Flow<String> = context.dataStore.data.map { it[THEME] ?: "Dark" }

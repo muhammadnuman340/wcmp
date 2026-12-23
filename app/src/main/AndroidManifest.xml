@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
     <!-- Only asked for when the owner switches a notification on in Settings -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Lets the health check say when Android's Advanced Protection stands in the way of App Lock -->
+    <uses-permission android:name="android.permission.QUERY_ADVANCED_PROTECTION_MODE" />
 
     <!-- Android 11+ package visibility: only apps the user can launch, which are the ones App Lock can protect -->
     <queries>
@@ -62,6 +64,36 @@
             android:launchMode="singleInstance"
             android:theme="@style/Theme.WCMP"
             android:windowSoftInputMode="stateAlwaysHidden" />
+
+        <!-- Takes the photo of wrong tries at the phone's own lock. Shown over it, so it is always seen -->
+        <activity
+            android:name=".feature.phonelock.PhoneLockPhotoActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="com.numan.wcmp.phonelock"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:theme="@style/Theme.WCMP" />
+
+        <!-- The button on the notification about a new app -->
+        <receiver
+            android:name=".core.notifications.LockNewAppReceiver"
+            android:exported="false" />
+
+        <!-- Does nothing until the owner switches it on, both in WCMP and on Android's own page -->
+        <receiver
+            android:name=".core.access.PhoneLockReceiver"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:description="@string/phone_lock_admin"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/phone_lock_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
 
         <service
             android:name=".feature.watch.WatchTileService"

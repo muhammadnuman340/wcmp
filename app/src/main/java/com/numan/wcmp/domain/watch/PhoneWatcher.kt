@@ -28,6 +28,8 @@ class PhoneWatcher(
     private val appName: (packageName: String) -> String?,
     /** Whether the lock screen is covering this app right now. */
     private val isCovered: (packageName: String) -> Boolean,
+    /** The name of any app, also of one that was just removed. */
+    private val anyName: suspend (packageName: String) -> String? = { appName(it) },
     private val now: () -> Long = System::currentTimeMillis
 ) {
     private class Open(val momentId: Long, val packageName: String, val kind: WatchMoment.Kind)
@@ -44,9 +46,11 @@ class PhoneWatcher(
 
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            events.collect { event -> alone { note(event) } }
+            events.collect(::add)
         }
     }
+
+    suspend fun add(event: PhoneEvent) = alone { note(event) }
 
     suspend fun start() = alone {
         if (loadRunningId() != null) return@alone
@@ -86,10 +90,37 @@ class PhoneWatcher(
             is PhoneEvent.ScreenOff -> endOpen(event.time)
             is PhoneEvent.PhoneUnlocked -> {
                 endOpen(event.time)
-                dao.insert(WatchMomentEntity(watchId = id, kind = WatchMoment.Kind.UNLOCK.name, startedAt = event.time))
+                noteMoment(id, WatchMoment.Kind.UNLOCK, event.time)
             }
             is PhoneEvent.AppShown -> noteApp(id, event.packageName, event.time)
+            is PhoneEvent.SwitchedOff -> {
+                endOpen(event.time)
+                noteMoment(id, WatchMoment.Kind.SWITCHED_OFF, event.time)
+            }
+            is PhoneEvent.SwitchedOn -> noteMoment(id, WatchMoment.Kind.SWITCHED_ON, event.time)
+            // These happen around the app that is open, so they don't end it
+            is PhoneEvent.Charger -> noteMoment(
+                id, if (event.isConnected) WatchMoment.Kind.CHARGER_IN else WatchMoment.Kind.CHARGER_OUT, event.time
+            )
+            is PhoneEvent.SimCard ->
+                noteMoment(id, if (event.isIn) WatchMoment.Kind.SIM_IN else WatchMoment.Kind.SIM_OUT, event.time)
+            is PhoneEvent.AppInstalled ->
+                noteMoment(id, WatchMoment.Kind.INSTALLED, event.time, event.packageName)
+            is PhoneEvent.AppRemoved ->
+                noteMoment(id, WatchMoment.Kind.REMOVED, event.time, event.packageName)
         }
+    }
+
+    private suspend fun noteMoment(watchId: Long, kind: WatchMoment.Kind, time: Long, packageName: String? = null) {
+        dao.insert(
+            WatchMomentEntity(
+                watchId = watchId,
+                kind = kind.name,
+                packageName = packageName,
+                appName = packageName?.let { anyName(it) ?: it },
+                startedAt = time
+            )
+        )
     }
 
     private suspend fun noteApp(watchId: Long, packageName: String, time: Long) {

@@ -2,6 +2,7 @@ package com.numan.wcmp.domain.protection
 
 import com.numan.wcmp.data.local.database.entity.SecurityEventEntity
 import com.numan.wcmp.data.repository.SecurityRepository
+import java.util.UUID
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -10,11 +11,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.UUID
 
 /** Why apps were not being locked. Saved by name, so don't rename these. */
 enum class GapCause {
@@ -28,7 +29,9 @@ enum class GapCause {
     FOUND_OFF,
 
     /** The access is on, but Android does not run it. */
-    NOT_RUNNING
+    NOT_RUNNING,
+    /** Locking was paused in WCMP. */
+    PAUSED
 }
 
 /**
@@ -47,6 +50,7 @@ class ProtectionLog(
     private val signsOfLife: Flow<Unit>,
     /** Whether the access is switched on in Android settings. */
     private val isAccessAllowed: () -> Boolean,
+    private val isPaused: Flow<Boolean> = flowOf(false),
     private val onStopped: suspend (GapCause) -> Unit = {},
     private val onBack: suspend () -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis
@@ -77,10 +81,13 @@ class ProtectionLog(
                 mutex.withLock { if (isProtecting) repository.setProtectedAt(now()) }
             }
         }
-        combine(repository.autoProtectionEnabled, hasLockedApps, connection()) { isLockOn, hasApps, connection ->
+        combine(
+            repository.autoProtectionEnabled, isPaused, hasLockedApps, connection()
+        ) { isLockOn, isPaused, hasApps, connection ->
             when {
                 !hasApps -> State.NothingToProtect
                 !isLockOn -> State.Off(GapCause.LOCK_OFF)
+                isPaused -> State.Off(GapCause.PAUSED)
                 connection == Connection.ON -> State.Protecting
                 !isAccessAllowed() -> State.Off(GapCause.ACCESS_OFF)
                 connection == Connection.OFF -> State.Off(GapCause.NOT_RUNNING)
@@ -131,7 +138,7 @@ class ProtectionLog(
         val isFound = cause == GapCause.ACCESS_OFF && !hasProtected
         val start = when {
             isFound -> lastProtected
-            cause == GapCause.LOCK_OFF -> now()
+            cause == GapCause.LOCK_OFF || cause == GapCause.PAUSED -> now()
             else -> disconnectedAt
         }
         repository.insertSecurityEvent(

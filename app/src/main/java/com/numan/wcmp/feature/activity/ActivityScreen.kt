@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +41,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.numan.wcmp.R
 import com.numan.wcmp.domain.watch.WatchReport
+import com.numan.wcmp.feature.search.ActivitySearch
+import com.numan.wcmp.feature.search.SavedSearchChoices
+import com.numan.wcmp.feature.search.SavedSearchState
 import com.numan.wcmp.feature.watch.ReportRow
 import com.numan.wcmp.ui.art.Shield
 import com.numan.wcmp.ui.components.AppIcon
@@ -48,6 +52,7 @@ import com.numan.wcmp.ui.components.Choice
 import com.numan.wcmp.ui.components.GridPhoto
 import com.numan.wcmp.ui.components.IconTile
 import com.numan.wcmp.ui.components.InfoRow
+import com.numan.wcmp.ui.components.LinkChoice
 import com.numan.wcmp.ui.components.NeonFill
 import com.numan.wcmp.ui.components.PhotoThumbnail
 import com.numan.wcmp.ui.components.ScreenEdge
@@ -74,7 +79,10 @@ fun ActivityScreen(
     onOpenReport: (WatchReport) -> Unit,
     modifier: Modifier = Modifier,
     newSince: Long = Long.MAX_VALUE,
-    listState: LazyListState = rememberLazyListState()
+    listState: LazyListState = rememberLazyListState(),
+    savedSearches: List<SavedSearchState> = emptyList(),
+    /** Opens the search, with a saved one filled in when there is one. */
+    onSearch: (ActivitySearch) -> Unit = {}
 ) {
     val shown = remember(attempts, filter) {
         attempts.orEmpty().filter {
@@ -91,7 +99,12 @@ fun ActivityScreen(
 
     LazyColumn(modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 32.dp)) {
         item {
-            ScreenTitle(stringResource(R.string.tab_activity))
+            Row(Modifier.padding(end = ScreenEdge - 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                ScreenTitle(stringResource(R.string.tab_activity), Modifier.weight(1f))
+                IconButton(onClick = { onSearch(ActivitySearch()) }) {
+                    Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_open))
+                }
+            }
             FlowRow(
                 Modifier.padding(horizontal = ScreenEdge),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -101,12 +114,14 @@ fun ActivityScreen(
                     Choice(stringResource(choice.label), choice == filter) { onFilter(choice) }
                 }
             }
+            if (savedSearches.isNotEmpty()) SavedSearchChoices(savedSearches, onSearch, Modifier.padding(top = 4.dp))
         }
         if (filter == ActivityFilter.REPORTS) {
+            if (!attempts.isNullOrEmpty() || reports.isNotEmpty()) item { Summaries(onSearch) }
             if (reports.isEmpty()) {
                 item { Empty(stringResource(R.string.reports_empty_title), stringResource(R.string.reports_empty_body)) }
             } else {
-                item { Spacer(Modifier.height(18.dp)) }
+                item { SectionTitle(stringResource(R.string.report_title)) }
             }
             items(reports, key = { "report-${it.id}" }) { report ->
                 CardGroup(Modifier.animateItem().padding(bottom = 10.dp)) {
@@ -148,6 +163,21 @@ fun ActivityScreen(
     }
 }
 
+/** Everything of a week or a month: how often, which apps, at what time. The search works that out. */
+@Composable
+private fun Summaries(onSearch: (ActivitySearch) -> Unit) {
+    SectionTitle(stringResource(R.string.reports_summary))
+    FlowRow(
+        Modifier.padding(horizontal = ScreenEdge),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        listOf(ActivitySearch.Since.WEEK, ActivitySearch.Since.MONTH).forEach { since ->
+            LinkChoice(stringResource(since.label), R.drawable.ic_activity) { onSearch(ActivitySearch(since = since)) }
+        }
+    }
+}
+
 @Composable
 fun AttemptRow(
     attempt: Attempt,
@@ -170,6 +200,8 @@ fun AttemptRow(
                     attempt.packageName != null -> AppIcon(attempt.packageName, size = 52.dp)
                     attempt.kind == Attempt.Kind.NOT_PROTECTED ->
                         IconTile(R.drawable.ic_lock_open, size = 52.dp, tint = MaterialTheme.wcmpColors.warning)
+                    attempt.kind == Attempt.Kind.PHONE_LOCK ->
+                        IconTile(R.drawable.ic_smartphone, size = 52.dp, tint = MaterialTheme.wcmpColors.bad)
                     else -> IconTile(R.drawable.ic_image_off, size = 52.dp)
                 }
                 KindSign(attempt.kind, Modifier.align(Alignment.BottomEnd).offset(6.dp, 6.dp))
@@ -235,6 +267,7 @@ private fun KindSign(kind: Attempt.Kind, modifier: Modifier = Modifier) {
         Attempt.Kind.NOT_CHECKED -> R.drawable.ic_info to colors.info
         Attempt.Kind.TEST_PHOTO -> R.drawable.ic_camera to colors.other
         Attempt.Kind.NOT_PROTECTED -> R.drawable.ic_info to colors.warning
+        Attempt.Kind.PHONE_LOCK -> R.drawable.ic_close to colors.bad
     }
     Box(
         modifier

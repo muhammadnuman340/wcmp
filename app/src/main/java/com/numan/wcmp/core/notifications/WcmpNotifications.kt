@@ -21,7 +21,8 @@ class WcmpNotifications(private val context: Context) {
     private enum class Channel(val id: String, @StringRes val title: Int, val importance: Int) {
         /** Silent, so it does not tell the person holding the phone that they were noticed. */
         TRIES("tries", R.string.notify_tries, NotificationManagerCompat.IMPORTANCE_LOW),
-        PROTECTION("protection", R.string.notify_protection, NotificationManagerCompat.IMPORTANCE_DEFAULT)
+        PROTECTION("protection", R.string.notify_protection, NotificationManagerCompat.IMPORTANCE_DEFAULT),
+        NEW_APPS("new_apps", R.string.notify_new_apps, NotificationManagerCompat.IMPORTANCE_LOW)
     }
 
     private val manager = NotificationManagerCompat.from(context)
@@ -55,8 +56,41 @@ class WcmpNotifications(private val context: Context) {
 
     fun hideProtectionStopped() = manager.cancel(Channel.PROTECTION.id, ID)
 
+    /** With a button that locks it. Each new app has a notification of its own. */
+    fun showNewApp(packageName: String, name: String) = show(
+        Channel.NEW_APPS,
+        context.getString(R.string.notify_new_app, name),
+        context.getString(R.string.notify_new_app_text),
+        opensActivity = false,
+        tag = newAppTag(packageName),
+        action = NotificationCompat.Action(
+            R.drawable.ic_lock, context.getString(R.string.notify_new_app_lock), LockNewAppReceiver.lock(context, packageName)
+        )
+    )
+
+    fun showNewAppLocked(packageName: String, name: String) = show(
+        Channel.NEW_APPS,
+        context.getString(R.string.notify_new_app_locked, name),
+        context.getString(R.string.notify_new_app_locked_text),
+        opensActivity = false,
+        tag = newAppTag(packageName),
+        goesAfter = LOCKED_STAYS_MILLIS
+    )
+
+    fun hideNewApp(packageName: String) = manager.cancel(newAppTag(packageName), ID)
+
+    private fun newAppTag(packageName: String) = "${Channel.NEW_APPS.id}:$packageName"
+
     @SuppressLint("MissingPermission") // Checked by areAllowed
-    private fun show(channel: Channel, title: String, text: String, opensActivity: Boolean) {
+    private fun show(
+        channel: Channel,
+        title: String,
+        text: String,
+        opensActivity: Boolean,
+        tag: String = channel.id,
+        action: NotificationCompat.Action? = null,
+        goesAfter: Long = 0
+    ) {
         if (!areAllowed()) return
         manager.createNotificationChannel(
             NotificationChannelCompat.Builder(channel.id, channel.importance)
@@ -77,9 +111,11 @@ class WcmpNotifications(private val context: Context) {
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
         manager.notify(
-            channel.id,
+            tag,
             ID,
             basic()
+                .apply { if (action != null) addAction(action) }
+                .setTimeoutAfter(goesAfter)
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -92,5 +128,6 @@ class WcmpNotifications(private val context: Context) {
 
     private companion object {
         const val ID = 1
+        const val LOCKED_STAYS_MILLIS = 8_000L
     }
 }

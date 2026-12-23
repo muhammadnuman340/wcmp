@@ -66,10 +66,17 @@ interface SecurityRepository {
     /** Whether the owner wants to hear that apps are no longer being locked. */
     val notifiesProtection: Flow<Boolean>
     suspend fun setNotifiesProtection(on: Boolean)
+    /** Whether the owner wants to be offered to lock an app that was just installed. */
+    val notifiesNewApps: Flow<Boolean>
+    suspend fun setNotifiesNewApps(on: Boolean)
 
     /** When apps were last known to be locked, or 0 when nothing is being protected. */
     val protectedAt: Flow<Long>
     suspend fun setProtectedAt(time: Long)
+
+    /** After how many wrong tries a photo is taken, on a locked app and on the phone's own lock. */
+    val photoAfter: Flow<Int>
+    suspend fun setPhotoAfter(tries: Int)
 
     val relockDelay: Flow<RelockDelay>
     suspend fun setRelockDelay(delay: RelockDelay)
@@ -221,10 +228,14 @@ class DefaultSecurityRepository(
 
     override val notifiesProtection: Flow<Boolean> = preferences.notifiesProtection
     override suspend fun setNotifiesProtection(on: Boolean) = preferences.setNotifiesProtection(on)
+    override val notifiesNewApps: Flow<Boolean> = preferences.notifiesNewApps
+    override suspend fun setNotifiesNewApps(on: Boolean) = preferences.setNotifiesNewApps(on)
 
     override val protectedAt: Flow<Long> = preferences.protectedAt
     override suspend fun setProtectedAt(time: Long) = preferences.setProtectedAt(time)
 
+    override val photoAfter: Flow<Int> = preferences.photoAfter
+    override suspend fun setPhotoAfter(tries: Int) = preferences.setPhotoAfter(tries)
     override val relockDelay: Flow<RelockDelay> = preferences.relockDelay
     override suspend fun setRelockDelay(delay: RelockDelay) = preferences.setRelockDelay(delay)
 

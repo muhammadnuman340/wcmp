@@ -8,8 +8,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,13 +50,16 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.numan.wcmp.R
+import com.numan.wcmp.domain.protection.LockPause
 import com.numan.wcmp.feature.activity.Attempt
 import com.numan.wcmp.feature.activity.AttemptRow
+import com.numan.wcmp.feature.activity.clock
 import com.numan.wcmp.feature.health.HealthRow
 import com.numan.wcmp.feature.watch.WatchCard
 import com.numan.wcmp.ui.art.Shield
 import com.numan.wcmp.ui.art.Wordmark
 import com.numan.wcmp.ui.components.CardGroup
+import com.numan.wcmp.ui.components.ChoiceDialog
 import com.numan.wcmp.ui.components.ConfirmDialog
 import com.numan.wcmp.ui.components.FilledButton
 import com.numan.wcmp.ui.components.IconTile
@@ -73,15 +79,20 @@ fun HomeScreen(
     state: HomeUiState?,
     onTurnOn: () -> Unit,
     onTurnOff: () -> Unit,
+    onPause: (LockPause.Length) -> Unit,
+    onEndPause: () -> Unit,
     onAllowAccess: () -> Unit,
     onSetScreenLock: () -> Unit,
     onAllowCamera: () -> Unit,
     onChooseApps: () -> Unit,
     onOpenAttempt: (Attempt) -> Unit,
     onOpenActivity: () -> Unit,
+    /** The last seven days as a report. */
+    onOpenWeek: () -> Unit,
     onOpenPhotos: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHealth: () -> Unit,
+    onSearch: () -> Unit,
     onStartWatching: () -> Unit,
     onStopWatching: () -> Unit,
     onOpenReport: () -> Unit,
@@ -89,6 +100,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     var askToTurnOff by rememberSaveable { mutableStateOf(false) }
+    var askToPause by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier
@@ -97,12 +109,19 @@ fun HomeScreen(
             .padding(bottom = 32.dp)
     ) {
         Row(
-            Modifier.padding(horizontal = ScreenEdge, vertical = 14.dp),
+            Modifier.padding(start = ScreenEdge, end = ScreenEdge - 8.dp, top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Shield(Modifier.width(44.dp))
             Wordmark(22.dp, onDark = MaterialTheme.colorScheme.background.luminance() < 0.5f)
+            Spacer(Modifier.weight(1f))
+            // Before anything has happened there is nothing to find
+            if (state?.latest != null) {
+                IconButton(onClick = onSearch) {
+                    Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_open))
+                }
+            }
         }
 
         if (state == null) {
@@ -115,11 +134,13 @@ fun HomeScreen(
             onAccessHelp = onAccessHelp.takeIf { state.status == LockStatus.NEEDS_ACCESS },
             onAction = when (state.status) {
                 LockStatus.ON -> ({ askToTurnOff = true })
+                LockStatus.PAUSED -> onEndPause
                 LockStatus.TURNED_OFF -> onTurnOn
                 LockStatus.NO_SCREEN_LOCK -> onSetScreenLock
                 LockStatus.NEEDS_ACCESS -> onAllowAccess
                 LockStatus.NO_APPS -> onChooseApps
-            }
+            },
+            onPause = { askToPause = true }
         )
 
         if (state.canWatch || state.watch != null) {
@@ -133,7 +154,7 @@ fun HomeScreen(
             )
         }
 
-        val hasStarted = state.status == LockStatus.ON || state.latest != null
+        val hasStarted = state.status.isSetUp || state.latest != null
         if (hasStarted) {
             Tiles(
                 state,
@@ -152,7 +173,10 @@ fun HomeScreen(
             CardGroup { AttemptRow(state.latest, onClick = { onOpenAttempt(state.latest) }, showDay = true) }
         }
 
-        if (hasStarted) WeekStrip(state.week, onOpenActivity)
+        if (hasStarted) {
+            val hasTries = state.week.any { it.count > 0 }
+            WeekStrip(state.week, state.usualTries, if (hasTries) onOpenWeek else onOpenActivity)
+        }
 
         Setup(state, onSetScreenLock, onAllowAccess, onChooseApps, onAllowCamera)
 
@@ -160,6 +184,20 @@ fun HomeScreen(
         if (hasStarted) {
             CardGroup(Modifier.padding(top = 28.dp)) { HealthRow(onOpenHealth) }
         }
+    }
+
+    if (askToPause) {
+        ChoiceDialog<LockPause.Length?>(
+            title = stringResource(R.string.pause_title),
+            body = stringResource(R.string.pause_body),
+            options = LockPause.Length.entries.map { it to stringResource(it.label()) },
+            selected = null,
+            onChoose = {
+                askToPause = false
+                it?.let(onPause)
+            },
+            onDismiss = { askToPause = false }
+        )
     }
 
     if (askToTurnOff) {
@@ -177,9 +215,15 @@ fun HomeScreen(
     }
 }
 
+private fun LockPause.Length.label(): Int = when (this) {
+    LockPause.Length.UNTIL_SCREEN_OFF -> R.string.pause_until_screen_off
+    LockPause.Length.QUARTER_HOUR -> R.string.pause_quarter_hour
+    LockPause.Length.HOUR -> R.string.pause_hour
+}
+
 /** Whether apps are being locked right now. The shield only lights up while they really are. */
 @Composable
-private fun StatusPanel(state: HomeUiState, onAction: () -> Unit, onAccessHelp: (() -> Unit)?) {
+private fun StatusPanel(state: HomeUiState, onAction: () -> Unit, onPause: () -> Unit, onAccessHelp: (() -> Unit)?) {
     val colors = MaterialTheme.wcmpColors
     val isOn = state.status == LockStatus.ON
     val line by animateColorAsState(
@@ -208,7 +252,13 @@ private fun StatusPanel(state: HomeUiState, onAction: () -> Unit, onAccessHelp: 
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                stringResource(if (isOn) R.string.home_on_title else R.string.home_off_title),
+                stringResource(
+                    when {
+                        isOn -> R.string.home_on_title
+                        state.status == LockStatus.PAUSED -> R.string.home_paused_title
+                        else -> R.string.home_off_title
+                    }
+                ),
                 style = MaterialTheme.typography.headlineMedium.balanced,
                 color = colors.onPanel,
                 textAlign = TextAlign.Center,
@@ -219,6 +269,9 @@ private fun StatusPanel(state: HomeUiState, onAction: () -> Unit, onAccessHelp: 
                     LockStatus.ON -> pluralStringResource(
                         R.plurals.home_on_body, state.lockedCount, state.lockedCount
                     )
+                    LockStatus.PAUSED -> state.pause?.until
+                        ?.let { stringResource(R.string.home_paused_until, clock(it)) }
+                        ?: stringResource(R.string.home_paused_until_screen_off)
                     LockStatus.TURNED_OFF -> stringResource(R.string.home_turned_off)
                     LockStatus.NO_SCREEN_LOCK -> stringResource(R.string.home_no_screen_lock)
                     LockStatus.NEEDS_ACCESS -> stringResource(R.string.home_needs_access)
@@ -230,16 +283,22 @@ private fun StatusPanel(state: HomeUiState, onAction: () -> Unit, onAccessHelp: 
             )
         }
         if (isOn) {
-            LineButton(
-                stringResource(R.string.turn_off),
-                onAction,
-                color = colors.onPanel,
-                line = colors.onPanelQuiet
-            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                LineButton(
+                    stringResource(R.string.pause), onPause, color = colors.onPanel, line = colors.onPanelQuiet
+                )
+                LineButton(
+                    stringResource(R.string.turn_off), onAction, color = colors.onPanel, line = colors.onPanelQuiet
+                )
+            }
         } else {
             FilledButton(
                 stringResource(
                     when (state.status) {
+                        LockStatus.PAUSED -> R.string.lock_now
                         LockStatus.TURNED_OFF -> R.string.turn_on
                         LockStatus.NO_SCREEN_LOCK -> R.string.set_screen_lock
                         LockStatus.NEEDS_ACCESS -> R.string.allow_access
@@ -337,8 +396,8 @@ private fun Setup(
 ) {
     // While App Lock is off there is no telling whether access is allowed
     if (state.status == LockStatus.TURNED_OFF) return
-    val hasAccess = state.status == LockStatus.ON || state.status == LockStatus.NO_APPS
-    val isDone = state.status == LockStatus.ON && state.setup.canUseCamera
+    val hasAccess = state.status.isSetUp || state.status == LockStatus.NO_APPS
+    val isDone = state.status.isSetUp && state.setup.canUseCamera
     if (isDone) return
 
     SectionTitle(stringResource(R.string.setup_title))

@@ -33,8 +33,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.RoborazziATFAccessibilityCheckOptions
@@ -49,18 +52,20 @@ import com.numan.wcmp.core.health.PhoneReadings
 import com.numan.wcmp.core.health.PhotoCheck
 import com.numan.wcmp.core.health.PhotoFault
 import com.numan.wcmp.core.health.SpecialApp
+import com.numan.wcmp.data.local.database.entity.SecurityEventEntity
+import com.numan.wcmp.domain.evidence.PhotoProblem
+import com.numan.wcmp.domain.protection.GapCause
+import com.numan.wcmp.domain.protection.LockPause
 import com.numan.wcmp.domain.watch.WatchMoment
 import com.numan.wcmp.domain.watch.WatchReport
-import com.numan.wcmp.domain.evidence.PhotoProblem
-import com.numan.wcmp.data.local.database.entity.SecurityEventEntity
-import com.numan.wcmp.domain.protection.GapCause
-import com.numan.wcmp.feature.activity.ProtectionGap
-import com.numan.wcmp.feature.activity.GapScreen
 import com.numan.wcmp.feature.activity.ActivityFilter
 import com.numan.wcmp.feature.activity.ActivityScreen
 import com.numan.wcmp.feature.activity.Attempt
 import com.numan.wcmp.feature.activity.AttemptScreen
+import com.numan.wcmp.feature.activity.GapScreen
+import com.numan.wcmp.feature.activity.PhoneLockTries
 import com.numan.wcmp.feature.activity.PhotoViewer
+import com.numan.wcmp.feature.activity.ProtectionGap
 import com.numan.wcmp.feature.activity.lastSevenDays
 import com.numan.wcmp.feature.applock.AppLockScreen
 import com.numan.wcmp.feature.applock.LockPrompt
@@ -72,14 +77,24 @@ import com.numan.wcmp.feature.home.HomeScreen
 import com.numan.wcmp.feature.home.HomeUiState
 import com.numan.wcmp.feature.home.LockStatus
 import com.numan.wcmp.feature.home.PhoneSetup
+import com.numan.wcmp.feature.phonelock.PhoneLockPhotoScreen
 import com.numan.wcmp.feature.protectedapps.model.ProtectedApp
 import com.numan.wcmp.feature.protectedapps.model.ProtectedAppCategory
+import com.numan.wcmp.feature.search.ActivitySearch
+import com.numan.wcmp.feature.search.Found
+import com.numan.wcmp.feature.search.SavedSearchState
+import com.numan.wcmp.feature.search.SearchScreen
+import com.numan.wcmp.feature.search.SearchUiState
+import com.numan.wcmp.feature.search.countApps
+import com.numan.wcmp.feature.search.everything
+import com.numan.wcmp.feature.search.factsOf
 import com.numan.wcmp.feature.settings.SettingsScreen
 import com.numan.wcmp.feature.settings.SettingsUiState
 import com.numan.wcmp.feature.watch.ReportScreen
 import com.numan.wcmp.feature.welcome.WelcomeScreen
 import com.numan.wcmp.ui.components.ImageSource
 import com.numan.wcmp.ui.components.LocalImageSource
+import com.numan.wcmp.ui.components.PhoneLockDialog
 import com.numan.wcmp.ui.components.PhotoResult
 import com.numan.wcmp.ui.theme.WcmpTheme
 import java.time.LocalDate
@@ -167,6 +182,75 @@ class ScreenshotTest {
     )
     private val runningReport = report.copy(endedAt = null)
 
+    private val changes = report.copy(
+        moments = listOf(
+            WatchMoment(1, WatchMoment.Kind.CHARGER_OUT, null, null, time(0, 13, 19), null),
+            WatchMoment(2, WatchMoment.Kind.UNLOCK, null, null, time(0, 13, 20), null),
+            WatchMoment(3, WatchMoment.Kind.INSTALLED, "tracker", "Family Tracker", time(0, 13, 24), null),
+            WatchMoment(4, WatchMoment.Kind.REMOVED, "maps", "Maps", time(0, 13, 25), null),
+            WatchMoment(5, WatchMoment.Kind.SIM_OUT, null, null, time(0, 13, 30), null),
+            WatchMoment(6, WatchMoment.Kind.SWITCHED_OFF, null, null, time(0, 13, 31), null),
+            WatchMoment(7, WatchMoment.Kind.SWITCHED_ON, null, null, time(0, 13, 40), null),
+            WatchMoment(8, WatchMoment.Kind.SIM_IN, null, null, time(0, 13, 41), null),
+            WatchMoment(9, WatchMoment.Kind.CHARGER_IN, null, null, time(0, 14, 2), null)
+        )
+    )
+    @Test
+    @Config(qualifiers = "w360dp-h1300dp-xhdpi")
+    fun report_changes() = shoot("report-changes") { Tabs(Tab.HOME) { ReportScreen(changes, {}, {}, {}) } }
+    @Test
+    @Config(qualifiers = "w360dp-h1300dp-xhdpi")
+    fun report_changes_light() = shoot("report-changes-light", dark = false) {
+        Tabs(Tab.HOME) { ReportScreen(changes, {}, {}, {}) }
+    }
+
+    private val paused = on.copy(status = LockStatus.PAUSED, pause = LockPause.Pause(time(0, 19, 45)))
+    @Test
+    @Config(qualifiers = "w360dp-h1500dp-xhdpi")
+    fun home_unusual() = shoot("home-unusual") { Tabs(Tab.HOME) { Home(on.copy(usualTries = 1)) } }
+    @Test
+    @Config(qualifiers = "w360dp-h1500dp-xhdpi")
+    fun home_unusual_light() = shoot("home-unusual-light", dark = false) { Tabs(Tab.HOME) { Home(on.copy(usualTries = 0)) } }
+    @Test
+    @Config(qualifiers = "w360dp-h2600dp-xhdpi")
+    fun photo_after_dialog() = shootDialog("photo-after-dialog", open = "Take it after") { Settings(SettingsUiState()) }
+    @Test fun pause_dialog() = shootDialog("pause-dialog", open = "Pause") { Tabs(Tab.HOME) { Home(on) } }
+    @Test fun phone_lock_dialog() = shootDialog("phone-lock-dialog") { PhoneLockDialog({}, {}) }
+    @Test fun phone_lock_dialog_light() = shootDialog("phone-lock-dialog-light", dark = false) { PhoneLockDialog({}, {}) }
+    @Test fun home_paused() = shoot("home-paused") { Tabs(Tab.HOME) { Home(paused) } }
+    @Test fun home_paused_light() = shoot("home-paused-light", dark = false) {
+        Tabs(Tab.HOME) { Home(paused.copy(pause = LockPause.Pause(null))) }
+    }
+
+    private val phoneLock = Attempt(
+        "pin", Attempt.Kind.PHONE_LOCK, null, null, time(0, 14, 3), "p1",
+        phoneLock = PhoneLockTries(4, time(0, 14, 6), unlockedAt = null)
+    )
+    @Test fun phone_lock_yesterday() = shoot("phone-lock-yesterday") {
+        Tabs(Tab.ACTIVITY) {
+            AttemptScreen(
+                phoneLock.copy(
+                    time = time(1, 23, 40), photoId = null, photoProblem = PhotoProblem.NO_SCREEN,
+                    phoneLock = PhoneLockTries(3, time(1, 23, 42), time(0, 7, 5))
+                ), {}, {}, {}, {}
+            )
+        }
+    }
+    @Test fun phone_lock() = shoot("phone-lock") { Tabs(Tab.ACTIVITY) { AttemptScreen(phoneLock, {}, {}, {}, {}) } }
+    @Test fun phone_lock_one_try_light() = shoot("phone-lock-one-try-light", dark = false) {
+        Tabs(Tab.ACTIVITY) {
+            AttemptScreen(
+                phoneLock.copy(photoId = null, phoneLock = PhoneLockTries(1, time(0, 14, 3), time(0, 14, 9))), {}, {}, {}, {}
+            )
+        }
+    }
+    @Test fun phone_lock_entries() = shoot("phone-lock-entries") {
+        Tabs(Tab.ACTIVITY) {
+            Activity(listOf(phoneLock, phoneLock.copy(id = "pin2", photoId = null, phoneLock = PhoneLockTries(1, 0, null))) + attempts)
+        }
+    }
+    @Test fun phone_lock_photo() = shoot("phone-lock-photo") { PhoneLockPhotoScreen() }
+    @Test fun phone_lock_photo_large_text() = shoot("phone-lock-photo-large-text", fontScale = 2f) { PhoneLockPhotoScreen() }
     @Test fun home_watching() = shoot("home-watching") { Tabs(Tab.HOME) { Home(on.copy(watch = runningReport)) } }
     @Test fun home_watching_light() = shoot("home-watching-light", dark = false) {
         Tabs(Tab.HOME) { Home(on.copy(watch = runningReport)) }
@@ -215,6 +299,54 @@ class ScreenshotTest {
     @Test fun activity_light() = shoot("activity-light", dark = false) {
         Tabs(Tab.ACTIVITY) { Activity() }
     }
+    private val busyLog = List(14) {
+        Attempt(
+            "s$it", if (it % 3 == 0) Attempt.Kind.LEFT else Attempt.Kind.FAILED, if (it % 4 == 0) "gallery" else "chat",
+            if (it % 4 == 0) "Gallery" else "Messages", time(it / 3L, listOf(21, 22, 23, 9)[it % 4], 5 + it), "p$it"
+        )
+    }
+    private val saved = listOf(
+        SavedSearchState(ActivitySearch(hours = ActivitySearch.Hours.NIGHT, packageName = "chat", appName = "Messages"), 2),
+        SavedSearchState(ActivitySearch(since = ActivitySearch.Since.WEEK, hasPhoto = true))
+    )
+
+    @Composable
+    private fun Search(
+        search: ActivitySearch,
+        found: List<Found> = busyLog.filter { it.packageName == "chat" }.map { Found.Entry(it) },
+        isSaved: Boolean = false
+    ) = Tabs(Tab.ACTIVITY) {
+        SearchScreen(
+            search, SearchUiState(found, factsOf(found), everything(busyLog, emptyList()).countApps()),
+            if (isSaved) saved + SavedSearchState(search) else saved,
+            {}, {}, {}, {}, {}, {}
+        )
+    }
+
+    private val chatAtNight = ActivitySearch(
+        "messages", what = ActivitySearch.What.NOT_IN, packageName = "chat", appName = "Messages"
+    )
+
+    @Test fun search() = shoot("search") { Search(chatAtNight) }
+    // Without words. The checker takes the line around a filled in field for its text
+    @Test fun search_light() = shoot("search-light", dark = false) {
+        Search(chatAtNight.copy(words = "", hours = ActivitySearch.Hours.NIGHT), isSaved = true)
+    }
+    @Test fun search_start() = shoot("search-start") { Search(ActivitySearch(), busyLog.map { Found.Entry(it) }) }
+    @Test
+    @Config(qualifiers = "w360dp-h1500dp-xhdpi")
+    fun search_away() = shoot("search-away") {
+        Search(ActivitySearch("gallery"), everything(busyLog.filter { it.appName == "Gallery" }, listOf(report)).filter { it.appName == "Gallery" })
+    }
+    @Test fun search_nothing() = shoot("search-nothing") { Search(ActivitySearch("bank"), emptyList()) }
+    @Test
+    @Config(qualifiers = "w360dp-h1400dp-xhdpi")
+    fun search_large_text() = shoot("search-large-text", fontScale = 2f) { Search(chatAtNight) }
+    @Test fun activity_saved_searches() = shoot("activity-saved-searches") {
+        Tabs(Tab.ACTIVITY) {
+            ActivityScreen(attempts, emptyList(), ActivityFilter.NOT_UNLOCKED, {}, {}, {}, savedSearches = saved)
+        }
+    }
     @Test fun activity_empty() = shoot("activity-empty") { Tabs(Tab.ACTIVITY) { Activity(entries = emptyList()) } }
     @Test fun attempt() = shoot("attempt") { Tabs(Tab.ACTIVITY) { AttemptScreen(attempts[0], {}, {}, {}, {}) } }
     @Test fun attempt_no_photo() = shoot("attempt-no-photo") { Tabs(Tab.ACTIVITY) { AttemptScreen(attempts[3], {}, {}, {}, {}) } }
@@ -251,10 +383,14 @@ class ScreenshotTest {
         Tabs(Tab.ACTIVITY) { GapScreen(entry, entry.gap!!, {}, {}) }
     }
     @Test
-    @Config(qualifiers = "w360dp-h2200dp-xhdpi")
+    @Config(qualifiers = "w360dp-h2600dp-xhdpi")
     fun settings_whole() = shoot("settings-whole") {
         Tabs(Tab.SETTINGS) {
-            Settings(SettingsUiState(notifiesTries = true, notifiesProtection = true, canNotify = false, problems = problems))
+            Settings(
+                SettingsUiState(
+                    notifiesTries = true, notifiesProtection = true, canNotify = false, hearsPhoneLock = true, problems = problems
+                )
+            )
         }
     }
     private val healthy = HealthState(
@@ -280,6 +416,17 @@ class ScreenshotTest {
         photoCheck = PhotoCheck.Done(setOf("p1", "p2", "p3"), mapOf("p1" to PhotoFault.NO_KEY, "p2" to PhotoFault.DAMAGED))
     )
 
+    @Test
+    @Config(qualifiers = "w360dp-h1500dp-xhdpi")
+    fun health_advanced_protection() = shoot("health-advanced-protection") {
+        Tabs(Tab.HOME) {
+            Health(
+                healthy.copy(
+                    phone = healthy.phone.copy(hasAdvancedProtection = true, androidVersion = 37), isPaused = true
+                )
+            )
+        }
+    }
     @Test fun health() = shoot("health") { Tabs(Tab.HOME) { Health(healthy) } }
     @Test fun health_light() = shoot("health-light", dark = false) { Tabs(Tab.HOME) { Health(healthy) } }
     @Test fun health_large_text() = shoot("health-large-text", fontScale = 2f) { Tabs(Tab.HOME) { Health(unhealthy) } }
@@ -407,7 +554,7 @@ class ScreenshotTest {
 
     @Composable
     private fun Home(state: HomeUiState, onAccessHelp: (() -> Unit)? = null) =
-        HomeScreen(state, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, onAccessHelp)
+        HomeScreen(state, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, onAccessHelp)
 
     @Composable
     private fun Activity(
@@ -418,7 +565,7 @@ class ScreenshotTest {
 
     @Composable
     private fun Settings(state: SettingsUiState = SettingsUiState()) =
-        SettingsScreen(state, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        SettingsScreen(state, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
 
     @Composable
     private fun Health(state: HealthState) = HealthScreen(state, {}, {}, {}, {})
@@ -466,6 +613,17 @@ class ScreenshotTest {
                 CheckLevel.Warning
             )
         )
+    }
+
+    /** A dialog has a window of its own. @param open the text on the button that opens it, if it needs one. */
+    private fun shootDialog(name: String, dark: Boolean = true, open: String? = null, content: @Composable () -> Unit) {
+        compose.setContent {
+            CompositionLocalProvider(LocalImageSource provides DrawnImages) {
+                WcmpTheme(dark) { Surface(Modifier.fillMaxSize()) { content() } }
+            }
+        }
+        if (open != null) compose.onNodeWithText(open).performClick()
+        compose.onNode(isDialog()).captureRoboImage("build/screens/$name.png", RoborazziOptions())
     }
 
     /** Stand-ins drawn in code: coloured tiles for apps, a plain figure for photos. */

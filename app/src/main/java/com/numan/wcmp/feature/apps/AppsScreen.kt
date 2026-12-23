@@ -14,14 +14,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,9 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.numan.wcmp.R
 import com.numan.wcmp.feature.protectedapps.model.ProtectedApp
@@ -47,6 +40,7 @@ import com.numan.wcmp.ui.components.FilledButton
 import com.numan.wcmp.ui.components.RowDivider
 import com.numan.wcmp.ui.components.ScreenEdge
 import com.numan.wcmp.ui.components.ScreenTitle
+import com.numan.wcmp.ui.components.SearchField
 import com.numan.wcmp.ui.components.SwitchRow
 
 enum class AppsFilter { ALL, LOCKED, SUGGESTED }
@@ -102,7 +96,10 @@ fun AppsScreen(
         stickyHeader(key = "search") {
             // Stays in reach while the list scrolls under it
             Box(Modifier.background(MaterialTheme.colorScheme.background).padding(vertical = 6.dp)) {
-                SearchField(query, onChange = { query = it })
+                SearchField(
+                    query, stringResource(R.string.apps_search), { query = it },
+                    Modifier.padding(horizontal = ScreenEdge)
+                )
             }
         }
         item(key = "filters") {
@@ -176,29 +173,6 @@ fun AppsScreen(
             }
         }
     }
-}
-
-@Composable
-private fun SearchField(query: String, onChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = query,
-        onValueChange = onChange,
-        placeholder = { Text(stringResource(R.string.apps_search)) },
-        leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
-        trailingIcon = if (query.isEmpty()) null else {
-            {
-                IconButton(onClick = { onChange("") }) {
-                    Icon(painterResource(R.drawable.ic_close), stringResource(R.string.clear_search))
-                }
-            }
-        },
-        singleLine = true,
-        shape = CircleShape,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = ScreenEdge)
-    )
 }
 
 @Composable

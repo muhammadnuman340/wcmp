@@ -49,6 +49,27 @@ class WcmpNotificationsTest {
     }
 
     @Test
+    fun `a new app can be locked from its notification`() {
+        allow()
+        notifications.showNewApp("com.new", "New app")
+        notifications.showNewApp("com.other", "Other")
+        assertEquals(setOf("New app was installed", "Other was installed"), shown().map { it.title }.toSet())
+        val button = shown().single { it.title == "New app was installed" }.actions.single()
+        assertEquals("Lock it", button.title)
+        val sent = shadowOf(button.actionIntent).savedIntent
+        assertEquals("package:com.new", sent.dataString)
+        assertEquals(LockNewAppReceiver::class.java.name, sent.component?.className)
+
+        notifications.showNewAppLocked("com.new", "New app")
+        val locked = shown().single { it.title == "New app is locked now" }
+        assertNull("Nothing left to press", locked.actions)
+        assertTrue("It goes away by itself", locked.timeoutAfter > 0)
+        assertEquals("In the place of the first one", 2, shown().size)
+        notifications.hideNewApp("com.other")
+        assertEquals("New app is locked now", shown().single().title)
+    }
+
+    @Test
     fun `the lock screen version does not name the app`() {
         allow()
         notifications.showTries(1, "Messages")

@@ -5,12 +5,15 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import com.numan.wcmp.core.access.PhoneAccess
 import com.numan.wcmp.core.background.WcmpWorkManager
+import com.numan.wcmp.core.monitoring.PhoneStarts
 import com.numan.wcmp.core.problems.Problems
 import com.numan.wcmp.core.security.DeviceAuth
 import com.numan.wcmp.core.security.evidence.PhotoStore
 import com.numan.wcmp.data.WcmpRepositoryProvider
 import com.numan.wcmp.data.local.preferences.WcmpPreferences
+import com.numan.wcmp.domain.watch.PhoneEvent
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +30,7 @@ class WcmpApplication : Application() {
 
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            WcmpRepositoryProvider.lockPause.onScreenOff()
             // Without a screen lock there is nothing to ask for
             if (!DeviceAuth.hasScreenLock(context)) return
             WcmpRepositoryProvider.wcmpLock.lock()
@@ -55,7 +59,16 @@ class WcmpApplication : Application() {
             }
         }
         // Carries on if the phone restarted while it was being watched
-        applicationScope.launch { WcmpRepositoryProvider.getPhoneWatcher(applicationContext) }
+        applicationScope.launch {
+            val watcher = WcmpRepositoryProvider.getPhoneWatcher(applicationContext)
+            PhoneStarts(applicationContext).newStart()?.let { watcher.add(PhoneEvent.SwitchedOn(it)) }
+        }
+        applicationScope.launch {
+            if (PhoneAccess.hearsPhoneLock(applicationContext)) {
+                WcmpRepositoryProvider.getPhoneLockLog(applicationContext)
+            }
+        }
+        applicationScope.launch { WcmpRepositoryProvider.offerToLockNewApps(applicationContext) }
         applicationScope.launch { PhotoStore.deleteLeftovers(cacheDir) }
         applicationScope.launch {
             WcmpWorkManager(this@WcmpApplication).apply {

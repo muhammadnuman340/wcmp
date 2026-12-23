@@ -2,6 +2,7 @@ package com.numan.wcmp.core.access
 
 import android.Manifest
 import android.app.StatusBarManager
+import android.app.admin.DevicePolicyManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
@@ -65,6 +66,24 @@ object PhoneAccess {
         }
         return installer != "com.android.vending"
     }
+
+    private fun phoneLock(context: Context) = ComponentName(context, PhoneLockReceiver::class.java)
+
+    /** Whether this phone has the page where an app can be allowed to. */
+    fun canHearPhoneLock(context: Context): Boolean =
+        context.packageManager.hasSystemFeature(PackageManager.FEATURE_DEVICE_ADMIN)
+
+    /** Whether Android tells WCMP about wrong tries at the phone's own lock. */
+    fun hearsPhoneLock(context: Context): Boolean =
+        context.getSystemService(DevicePolicyManager::class.java).isAdminActive(phoneLock(context))
+
+    /** Android's page that asks the owner. It only opens on top of the screen that asks for it. */
+    fun askForPhoneLock(context: Context): Intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
+        .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, phoneLock(context))
+        .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, context.getString(R.string.phone_lock_admin))
+
+    fun stopHearingPhoneLock(context: Context) =
+        context.getSystemService(DevicePolicyManager::class.java).removeActiveAdmin(phoneLock(context))
 
     /** Whether Android lets an app offer its quick settings button. It does since version 13. */
     val canOfferTile: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU

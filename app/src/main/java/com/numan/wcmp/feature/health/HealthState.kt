@@ -9,6 +9,7 @@ import java.time.temporal.ChronoUnit
 
 /** What the health check looks at, in the order it is shown. */
 enum class HealthTopic(val section: HealthSection) {
+    ADVANCED_PROTECTION(HealthSection.LOCKING),
     SCREEN_LOCK(HealthSection.LOCKING),
     ACCESS(HealthSection.LOCKING),
     APP_LOCK(HealthSection.LOCKING),
@@ -43,6 +44,8 @@ data class HealthState(
     /** Whether Android is running WCMP's access right now. */
     val isAccessRunning: Boolean = true,
     val isAppLockOn: Boolean = true,
+    /** The owner paused locking, so App Lock is on without doing anything. */
+    val isPaused: Boolean = false,
     /** Package names of the locked apps. */
     val lockedApps: Set<String> = emptySet(),
     val takesPhotos: Boolean = true,
@@ -67,9 +70,15 @@ data class HealthState(
 
     /** Null for what there is nothing to say about. */
     fun levelOf(topic: HealthTopic): HealthLevel? = when (topic) {
+        // Without it there is nothing in the way, and nothing to say
+        HealthTopic.ADVANCED_PROTECTION -> when {
+            phone.hasAdvancedProtection != true -> null
+            phone.androidVersion >= BLOCKS_ACCESS_SINCE -> HealthLevel.LOOK
+            else -> HealthLevel.FACT
+        }
         HealthTopic.SCREEN_LOCK -> goodIf(phone.hasScreenLock)
         HealthTopic.ACCESS -> goodIf(isAccessRunning)
-        HealthTopic.APP_LOCK -> goodIf(isAppLockOn)
+        HealthTopic.APP_LOCK -> goodIf(isAppLockOn && !isPaused)
         HealthTopic.LOCKED_APPS -> goodIf(lockedApps.isNotEmpty())
         // With nothing locked, that comes first
         HealthTopic.SETTINGS_APP -> if (lockedApps.isEmpty()) null else goodIf(isSettingsLocked)
@@ -110,5 +119,8 @@ data class HealthState(
 
         /** Phones that still get security fixes get them every month or every three months. */
         const val OLD_UPDATE_MONTHS = 6L
+
+        /** From Android 17, Advanced Protection only leaves Accessibility access to tools for disabled people. */
+        const val BLOCKS_ACCESS_SINCE = 37
     }
 }

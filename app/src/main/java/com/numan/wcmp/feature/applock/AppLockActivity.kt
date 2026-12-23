@@ -206,6 +206,7 @@ class AppLockActivity : FragmentActivity() {
                 activity = this@AppLockActivity,
                 title = getString(R.string.unlock_app, lockedName),
                 subtitle = getString(R.string.unlock_subtitle),
+                maxMisreads = WcmpRepositoryProvider.photoAfter,
                 onAsked = { askedAt = SystemClock.elapsedRealtime() }
             ).authenticate()
 

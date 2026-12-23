@@ -11,6 +11,7 @@ import com.numan.wcmp.core.security.DeviceAuth
 import com.numan.wcmp.data.WcmpRepositoryProvider
 import com.numan.wcmp.data.repository.ProtectedAppsRepository
 import com.numan.wcmp.data.repository.SecurityRepository
+import com.numan.wcmp.domain.protection.LockPause
 import com.numan.wcmp.domain.security.SecurityEngine
 import com.numan.wcmp.domain.security.SecurityEngineState
 import com.numan.wcmp.domain.watch.PhoneWatcher
@@ -20,6 +21,7 @@ import com.numan.wcmp.feature.activity.DayTries
 import com.numan.wcmp.feature.activity.countNew
 import com.numan.wcmp.feature.activity.lastSevenDays
 import com.numan.wcmp.feature.activity.observeAttempts
+import com.numan.wcmp.feature.activity.usualWhenUnusual
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,7 +32,12 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** Whether apps are really being locked right now, and if not, what is in the way. */
-enum class LockStatus { ON, TURNED_OFF, NO_SCREEN_LOCK, NEEDS_ACCESS, NO_APPS }
+enum class LockStatus {
+    ON, PAUSED, TURNED_OFF, NO_SCREEN_LOCK, NEEDS_ACCESS, NO_APPS;
+
+    /** Everything is set up, even if the owner wants a pause right now. */
+    val isSetUp: Boolean get() = this == ON || this == PAUSED
+}
 
 data class PhoneSetup(
     val hasScreenLock: Boolean,
@@ -47,14 +54,22 @@ data class HomeUiState(
     val latest: Attempt? = null,
     val newCount: Int = 0,
     val week: List<DayTries> = emptyList(),
+    /** How many tries earlier weeks had. Only when this one stands out. */
+    val usualTries: Int? = null,
     val photoCount: Int = 0,
     val takesPhotos: Boolean = true,
     /** The watch that is running, if any. */
     val watch: WatchReport? = null,
     /** Whether Android tells WCMP which app is open. */
-    val canWatch: Boolean = false
+    val canWatch: Boolean = false,
+    /** Only while [status] is PAUSED. */
+    val pause: LockPause.Pause? = null
 ) {
     val lockedCount: Int get() = lockedApps.size
+
+    /** A pause means nothing while apps aren't locked for another reason. */
+    fun with(pause: LockPause.Pause?): HomeUiState =
+        if (pause == null || status != LockStatus.ON) this else copy(status = LockStatus.PAUSED, pause = pause)
 }
 
 internal fun lockStatus(
@@ -75,6 +90,7 @@ class HomeViewModel(
     apps: ProtectedAppsRepository,
     private val engine: SecurityEngine,
     private val watcher: PhoneWatcher,
+    private val lockPause: LockPause,
     canSeeApps: Flow<Boolean>,
     private val readSetup: () -> PhoneSetup
 ) : ViewModel() {
@@ -101,11 +117,14 @@ class HomeViewModel(
             latest = attempts.firstOrNull { it.isSuspicious },
             newCount = attempts.countNew(seenAt),
             week = attempts.lastSevenDays(),
+            usualTries = attempts.usualWhenUnusual(),
             photoCount = attempts.count { it.photoId != null },
             takesPhotos = takesPhotos
         )
     }.combine(combine(watcher.running, canSeeApps, ::Pair)) { state, (watch, canSee) ->
         state?.copy(watch = watch, canWatch = canSee)
+    }.combine(lockPause.current) { state, pause ->
+        state?.with(pause)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Call when the user comes back, since they may have changed something in Android settings. */
@@ -118,7 +137,12 @@ class HomeViewModel(
         engine.start()
     }
 
+    fun pause(length: LockPause.Length) = lockPause.start(length)
+
+    fun endPause() = lockPause.end()
+
     fun turnOff() {
+        lockPause.end()
         viewModelScope.launch { security.setAutoProtection(false) }
         engine.stop()
     }
@@ -140,6 +164,7 @@ class HomeViewModel(
                     WcmpRepositoryProvider.getProtectedAppsRepository(app),
                     WcmpRepositoryProvider.getSecurityEngine(app),
                     WcmpRepositoryProvider.getPhoneWatcher(app),
+                    WcmpRepositoryProvider.lockPause,
                     AccessibilityForegroundMonitor.isConnected
                 ) {
                     PhoneSetup(

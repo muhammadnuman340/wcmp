@@ -3,9 +3,17 @@ package com.numan.wcmp.core.monitoring
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import androidx.test.core.app.ApplicationProvider
 import com.numan.wcmp.R
+import com.numan.wcmp.domain.watch.PhoneEvent
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -17,7 +25,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 import org.xmlpull.v1.XmlPullParser
-import java.io.File
 
 /** What Android is asked to report. These faults were found on virtual phones. */
 @RunWith(RobolectricTestRunner::class)
@@ -38,6 +45,48 @@ class WcmpAccessibilityServiceTest {
             assertEquals(0, receiver.flags and Context.RECEIVER_NOT_EXPORTED)
         } finally {
             service.destroy()
+        }
+    }
+
+    @Test
+    fun `the charger, the power and new apps are reported`() {
+        val told = mutableListOf<PhoneEvent>()
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        scope.launch { AccessibilityForegroundMonitor.events.collect { told += it } }
+        val service = Robolectric.buildService(WcmpAccessibilityService::class.java).create()
+        ReflectionHelpers.callInstanceMethod<Unit>(service.get(), "onServiceConnected")
+        fun send(action: String, app: String? = null, isUpdate: Boolean = false) {
+            application.sendBroadcast(
+                Intent(action, app?.let { Uri.fromParts("package", it, null) }).putExtra(Intent.EXTRA_REPLACING, isUpdate)
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        try {
+            send(Intent.ACTION_POWER_CONNECTED)
+            send(Intent.ACTION_POWER_DISCONNECTED)
+            send(Intent.ACTION_PACKAGE_REMOVED, "com.updated", isUpdate = true)
+            send(Intent.ACTION_PACKAGE_ADDED, "com.updated", isUpdate = true)
+            send(Intent.ACTION_PACKAGE_ADDED, "com.new")
+            send(Intent.ACTION_PACKAGE_REMOVED, "com.old")
+            send(Intent.ACTION_SHUTDOWN)
+            assertEquals(
+                listOf(
+                    PhoneEvent.Charger(true, 0), PhoneEvent.Charger(false, 0), PhoneEvent.AppInstalled("com.new", 0),
+                    PhoneEvent.AppRemoved("com.old", 0), PhoneEvent.SwitchedOff(0)
+                ),
+                told.map {
+                    when (it) {
+                        is PhoneEvent.Charger -> it.copy(time = 0)
+                        is PhoneEvent.AppInstalled -> it.copy(time = 0)
+                        is PhoneEvent.AppRemoved -> it.copy(time = 0)
+                        is PhoneEvent.SwitchedOff -> it.copy(time = 0)
+                        else -> it
+                    }
+                }
+            )
+        } finally {
+            service.destroy()
+            scope.cancel()
         }
     }
 

@@ -9,6 +9,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import android.security.advancedprotection.AdvancedProtectionManager
 import androidx.core.app.NotificationManagerCompat
 import com.numan.wcmp.core.access.PhoneAccess
 import com.numan.wcmp.core.notifications.WcmpNotifications
@@ -43,6 +44,9 @@ data class PhoneReadings(
     val hasUsbDebugging: Boolean? = false,
     /** Whether Android shows the page where USB debugging can be turned off. */
     val showsDeveloperOptions: Boolean = true,
+    /** Whether Android's Advanced Protection is on. From Android 17 it takes away WCMP's access. */
+    val hasAdvancedProtection: Boolean? = false,
+    val androidVersion: Int = Build.VERSION.SDK_INT,
     /** The date of the newest security fixes. */
     val securityUpdate: LocalDate? = null,
     val screenReaders: List<SpecialApp>? = emptyList(),
@@ -50,7 +54,7 @@ data class PhoneReadings(
     val admins: List<SpecialApp>? = emptyList()
 )
 
-/** Reads the phone's settings. None of these need a permission. */
+/** Reads the phone's settings. None of these need a permission that Android would ask the owner about. */
 class PhoneReader(private val context: Context) {
 
     private val packages = context.packageManager
@@ -73,6 +77,10 @@ class PhoneReader(private val context: Context) {
         showsDeveloperOptions = ask("Developer options") {
             Settings.Global.getInt(context.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1
         } != false,
+        hasAdvancedProtection = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) false
+        else ask("Advanced Protection") {
+            context.getSystemService(AdvancedProtectionManager::class.java).isAdvancedProtectionEnabled
+        },
         securityUpdate = parseSecurityUpdate(Build.VERSION.SECURITY_PATCH),
         screenReaders = ask("apps with Accessibility access") {
             val services =

@@ -82,7 +82,11 @@ fun AttemptScreen(
             Photo(attempt.photoId, onOpenPhoto, Modifier.padding(horizontal = ScreenEdge, vertical = 14.dp))
         } else if (attempt.isSuspicious) {
             Text(
-                text = stringResource(attempt.photoProblem.explanation()),
+                text = stringResource(
+                    // The first wrong try at the phone's lock has no photo and no problem
+                    if (attempt.phoneLock != null && attempt.photoProblem == null) R.string.no_photo_first_try
+                    else attempt.photoProblem.explanation()
+                ),
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.padding(horizontal = ScreenEdge, vertical = 20.dp)
             )
@@ -98,6 +102,7 @@ fun AttemptScreen(
                 stringResource(R.string.detail_when),
                 stringResource(R.string.day_and_time, dayName(attempt.day()), attempt.clock())
             ) { IconTile(R.drawable.ic_clock, size = 40.dp, tint = MaterialTheme.wcmpColors.info) }
+            attempt.phoneLock?.let { PhoneLockDetails(it, attempt) }
             if (attempt.photoId != null) {
                 RowDivider()
                 Detail(stringResource(R.string.detail_photo), stringResource(R.string.detail_photo_kept)) {
@@ -156,12 +161,32 @@ fun AttemptScreen(
     }
 }
 
+@Composable
+private fun PhoneLockDetails(tries: PhoneLockTries, attempt: Attempt) {
+    RowDivider()
+    val lastTry = clock(tries.lastTry)
+    Detail(
+        stringResource(R.string.phone_lock_tries),
+        if (attempt.clock() == lastTry) tries.count.toString()
+        else stringResource(R.string.phone_lock_tries_until, tries.count, lastTry)
+    ) { IconTile(R.drawable.ic_smartphone, size = 40.dp, tint = MaterialTheme.wcmpColors.bad) }
+    if (tries.unlockedAt == null) return
+    RowDivider()
+    val day = dayOf(tries.unlockedAt)
+    Detail(
+        stringResource(R.string.phone_lock_after),
+        if (day == attempt.day()) clock(tries.unlockedAt)
+        else stringResource(R.string.day_and_time, dayName(day), clock(tries.unlockedAt))
+    ) { IconTile(R.drawable.ic_lock_open, size = 40.dp, tint = MaterialTheme.wcmpColors.warning) }
+}
+
 private fun PhotoProblem?.explanation(): Int = when (this) {
     PhotoProblem.PENDING -> R.string.no_photo_yet
     PhotoProblem.INTERRUPTED -> R.string.no_photo_interrupted
     PhotoProblem.SWITCHED_OFF -> R.string.no_photo_switched_off
     PhotoProblem.NOT_ALLOWED -> R.string.no_photo_not_allowed
     PhotoProblem.SCREEN_GONE -> R.string.no_photo_screen_gone
+    PhotoProblem.NO_SCREEN -> R.string.no_photo_no_screen
     PhotoProblem.CAMERA_FAILED -> R.string.no_photo_camera_failed
     PhotoProblem.NOT_SAVED -> R.string.no_photo_not_saved
     null -> R.string.no_photo

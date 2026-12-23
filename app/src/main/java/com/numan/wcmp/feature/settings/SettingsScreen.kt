@@ -51,7 +51,9 @@ import com.numan.wcmp.ui.theme.ThemeChoice
 import com.numan.wcmp.ui.theme.balanced
 import com.numan.wcmp.ui.theme.wcmpColors
 
-private enum class OpenDialog { RELOCK, KEEP, DELETE_ALL, PRIVACY, LICENCES, PROBLEMS }
+private enum class OpenDialog { RELOCK, PHOTO_AFTER, KEEP, DELETE_ALL, PRIVACY, LICENCES, PROBLEMS }
+
+private val PhotoAfterOptions = listOf(1, 2, 3, 5)
 
 /** 0 is for ever. */
 private val KeepOptions = listOf(0, 90, 30)
@@ -61,6 +63,7 @@ fun SettingsScreen(
     state: SettingsUiState,
     onOpenHealth: () -> Unit,
     onSetTakesPhotos: (Boolean) -> Unit,
+    onSetPhotoAfter: (Int) -> Unit,
     onAllowCamera: () -> Unit,
     onTakeTestPhoto: () -> Unit,
     onSetTheme: (ThemeChoice) -> Unit,
@@ -70,6 +73,8 @@ fun SettingsScreen(
     onAddTile: (() -> Unit)?,
     onSetNotifiesTries: (Boolean) -> Unit,
     onSetNotifiesProtection: (Boolean) -> Unit,
+    onSetNotifiesNewApps: (Boolean) -> Unit,
+    onSetHearsPhoneLock: (Boolean) -> Unit,
     onAllowNotifications: () -> Unit,
     onCopyProblems: (String) -> Unit,
     onOpenAccessibility: () -> Unit,
@@ -108,6 +113,19 @@ fun SettingsScreen(
             }
         }
 
+        if (state.hearsPhoneLock != null) {
+            SectionTitle(stringResource(R.string.settings_phone_lock))
+            CardGroup {
+                SwitchRow(
+                    leading = { IconTile(R.drawable.ic_smartphone, size = 40.dp, tint = colors.bad) },
+                    title = stringResource(R.string.settings_wrong_tries),
+                    subtitle = stringResource(R.string.settings_wrong_tries_body),
+                    checked = state.hearsPhoneLock,
+                    onCheckedChange = onSetHearsPhoneLock
+                )
+            }
+        }
+
         SectionTitle(stringResource(R.string.settings_photos))
         CardGroup {
             if (state.canUseCamera) {
@@ -119,6 +137,15 @@ fun SettingsScreen(
                     onCheckedChange = onSetTakesPhotos
                 )
                 RowDivider()
+                if (state.takesPhotos) {
+                    InfoRow(
+                        leading = { IconTile(R.drawable.ic_user_x, size = 40.dp, tint = colors.warning) },
+                        title = stringResource(R.string.settings_photo_after),
+                        subtitle = wrongTries(state.photoAfter),
+                        onClick = { dialog = OpenDialog.PHOTO_AFTER }
+                    )
+                    RowDivider()
+                }
                 InfoRow(
                     leading = { IconTile(R.drawable.ic_person, size = 40.dp, tint = colors.info) },
                     title = stringResource(R.string.settings_test_photo),
@@ -159,6 +186,14 @@ fun SettingsScreen(
                 subtitle = stringResource(R.string.notify_protection_body),
                 checked = state.notifiesProtection,
                 onCheckedChange = onSetNotifiesProtection
+            )
+            RowDivider()
+            SwitchRow(
+                leading = { IconTile(R.drawable.ic_app_new, size = 40.dp, tint = colors.good) },
+                title = stringResource(R.string.notify_new_apps),
+                subtitle = stringResource(R.string.notify_new_apps_body),
+                checked = state.notifiesNewApps,
+                onCheckedChange = onSetNotifiesNewApps
             )
             if (state.isNotifyingBlocked) {
                 RowDivider()
@@ -277,6 +312,17 @@ fun SettingsScreen(
             },
             onDismiss = { dialog = null }
         )
+        OpenDialog.PHOTO_AFTER -> ChoiceDialog(
+            title = stringResource(R.string.photo_after_title),
+            body = stringResource(R.string.photo_after_body),
+            options = PhotoAfterOptions.map { it to wrongTries(it) },
+            selected = state.photoAfter,
+            onChoose = {
+                dialog = null
+                onSetPhotoAfter(it)
+            },
+            onDismiss = { dialog = null }
+        )
         OpenDialog.KEEP -> ChoiceDialog(
             title = stringResource(R.string.settings_keep),
             body = stringResource(R.string.keep_body),
@@ -336,6 +382,9 @@ private fun RelockDelay.label(): Int = when (this) {
     RelockDelay.ONE_MINUTE -> R.string.relock_one_minute
     RelockDelay.FIVE_MINUTES -> R.string.relock_five_minutes
 }
+
+@Composable
+private fun wrongTries(count: Int): String = pluralStringResource(R.plurals.wrong_tries, count, count)
 
 @Composable
 private fun keepText(days: Int): String =

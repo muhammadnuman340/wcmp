@@ -43,13 +43,14 @@ class ProtectionLogTest {
     private var isAllowed = false
     private lateinit var isConnected: MutableStateFlow<Boolean>
     private val hasApps = MutableStateFlow(true)
+    private val isPaused = MutableStateFlow(false)
     private lateinit var screenOff: MutableSharedFlow<Unit>
 
     private fun TestScope.startWcmp(): Job {
         isConnected = MutableStateFlow(false)
         screenOff = MutableSharedFlow()
         val log = ProtectionLog(
-            saved, isConnected, hasApps, screenOff, { isAllowed },
+            saved, isConnected, hasApps, screenOff, { isAllowed }, isPaused,
             onStopped = { told += it.name }, onBack = { told += "BACK" },
             now = { START + testScheduler.currentTime }
         )
@@ -111,6 +112,18 @@ class ProtectionLogTest {
         saved.autoProtectionEnabled.value = true
         runCurrent()
         assertEquals(listOf(Triple(LOCK_OFF, 1L, 4L)), gaps())
+    }
+
+    @Test
+    fun `a pause is recorded from when until when`() = runTest {
+        startWcmp()
+        setAccess(true)
+        passMinutes(2)
+        isPaused.value = true
+        passMinutes(15)
+        isPaused.value = false
+        runCurrent()
+        assertEquals(listOf(Triple(GapCause.PAUSED, 2L, 17L)), gaps())
     }
 
     @Test

@@ -134,7 +134,7 @@ class SecurityEngine(
     fun isCovered(packageName: String): Boolean =
         state.value == SecurityEngineState.RUNNING &&
             cachedProtectedApps.value?.containsKey(packageName) == true &&
-            appLockController?.isUnlocked(packageName) != true
+            appLockController?.isOpen(packageName) != true
 
     private suspend fun handleForegroundTransition(app: ForegroundApp?) {
         if (app == null) {
