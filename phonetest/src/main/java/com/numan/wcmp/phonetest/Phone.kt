@@ -22,6 +22,7 @@ object Phone {
     const val PIN = "1234"
     const val WCMP = "com.numan.wcmp"
     const val NOTES = "com.numan.wcmp.phonetest"
+    const val SETTINGS = "com.android.settings"
     private const val ACCESS = "$WCMP/$WCMP.core.monitoring.WcmpAccessibilityService"
 
     val device: UiDevice by lazy {
@@ -180,9 +181,10 @@ object Phone {
 
     val isAccessOn: Boolean get() = ACCESS in shell("settings get secure enabled_accessibility_services")
 
-    fun setAccess(on: Boolean) {
+    /** @param alsoFor another app's accessibility service. */
+    fun setAccess(on: Boolean, alsoFor: String? = null) {
         if (on) {
-            shell("settings put secure enabled_accessibility_services $ACCESS")
+            shell("settings put secure enabled_accessibility_services " + listOfNotNull(ACCESS, alsoFor).joinToString(":"))
             shell("settings put secure accessibility_enabled 1")
             waitUntil("Android running WCMP's access", 20) { isAccessRunning }
         } else {
@@ -242,6 +244,22 @@ object Phone {
         searchApps("Secret")
         tap(text("Secret notes"))
         find(text("Locked (1)"))
+    }
+
+    /** Locks Android's own Settings app next to the notes, or no longer. */
+    fun lockSettings(on: Boolean) {
+        openTab("Apps")
+        searchApps("Settings")
+        // The row, not the search field above it or the tab below it
+        fun row() = device.findObjects(text("Settings"))
+            .filter { it.className != "android.widget.EditText" && it.visibleBounds.top < device.displayHeight * 7 / 10 }
+            .minByOrNull { it.visibleBounds.top }
+        waitUntil("Settings in the list") { row() != null }
+        row()!!.click()
+        find(text(if (on) "Locked (2)" else "Locked (1)"))
+        back()
+        home()
+        shell("am force-stop $SETTINGS")
     }
 
     /** Fills it in as a whole. Keys typed while the keyboard is still opening can get lost. */

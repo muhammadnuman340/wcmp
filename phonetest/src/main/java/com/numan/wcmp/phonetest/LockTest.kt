@@ -180,7 +180,7 @@ class LockTest {
     /** WCMP suggests locking Settings. On Android 10 that app also shows the PIN screen. */
     @Test
     fun lockingSettingsToo() {
-        lockSettings(true)
+        Phone.lockSettings(true)
         try {
             unlockNotes()
             home()
@@ -190,23 +190,8 @@ class LockTest {
             waitUntil("Settings opening after the PIN") { "com.android.settings" in front() && !asksForPin() }
         } finally {
             home()
-            lockSettings(false)
+            Phone.lockSettings(false)
         }
-    }
-
-    private fun lockSettings(on: Boolean) {
-        Phone.openTab("Apps")
-        Phone.searchApps("Settings")
-        // The row, not the search field above it or the tab below it
-        fun row() = device.findObjects(text("Settings"))
-            .filter { it.className != "android.widget.EditText" && it.visibleBounds.top < device.displayHeight * 7 / 10 }
-            .minByOrNull { it.visibleBounds.top }
-        waitUntil("Settings in the list") { row() != null }
-        row()!!.click()
-        find(text(if (on) "Locked (2)" else "Locked (1)"))
-        back()
-        home()
-        Phone.shell("am force-stop com.android.settings")
     }
 
     /** @return null when it has a photo, or else what WCMP says about it. */

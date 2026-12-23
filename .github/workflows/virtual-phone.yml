@@ -1,8 +1,8 @@
-# Uses WCMP on virtual phones. Only runs on this branch, or by hand.
+# Uses WCMP on virtual phones. Only runs on these branches, or by hand.
 name: Virtual phone
 on:
   push:
-    branches: [test/virtual-phone]
+    branches: [test/virtual-phone, feat/health-check]
   workflow_dispatch:
 
 permissions:
