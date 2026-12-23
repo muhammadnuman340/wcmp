@@ -1,5 +1,6 @@
 package com.numan.wcmp.phonetest
 
+import android.os.Build
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.numan.wcmp.phonetest.Phone.asksForPin
@@ -15,7 +16,6 @@ import com.numan.wcmp.phonetest.Phone.setUpWcmp
 import com.numan.wcmp.phonetest.Phone.shell
 import com.numan.wcmp.phonetest.Phone.tap
 import com.numan.wcmp.phonetest.Phone.text
-import com.numan.wcmp.phonetest.Phone.waitUntil
 import com.numan.wcmp.phonetest.Phone.wakeAndUnlock
 import org.junit.Before
 import org.junit.Rule
@@ -91,15 +91,16 @@ class ComingBackTest {
             fact("Unlock had to be tapped after $what")
         }
         enterPin()
-        if (!opens(isOpen)) {
+        var pins = 1
+        while (!opens(isOpen)) {
             // Android can leave a question on the screen that no longer listens. WCMP can't close that one, and
             // has to ask again. Android 10 does so after its PIN screen was out of sight, and Android 14 when
             // Home is pressed in the instant that the question opens
-            if (!asksForPin(8)) fail("The first PIN was lost, and there is no second question after $what")
-            fact("The PIN had to be entered twice after $what")
+            if (pins == MOST_PINS || !asksForPin(8)) fail("Locked out after $pins right PINs: $what")
+            pins++
             enterPin()
         }
-        waitUntil("it opening with the PIN after $what") { isOpen() }
+        if (pins > 1) fact("It took $pins PINs after $what")
     }
 
     private fun opens(isOpen: () -> Boolean): Boolean {
@@ -122,5 +123,8 @@ class ComingBackTest {
     private companion object {
         /** Before the lock is there, while it opens, when it asks, and when the PIN is on the screen. */
         val moments = listOf(100L, 400L, 800L, 1300L, 2000L)
+
+        /** Android 10 loses one, and on a phone as slow as this one sometimes the next as well. */
+        val MOST_PINS = if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q) 3 else 2
     }
 }

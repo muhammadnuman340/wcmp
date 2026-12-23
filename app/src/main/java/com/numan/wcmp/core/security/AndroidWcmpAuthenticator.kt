@@ -102,9 +102,9 @@ class AndroidWcmpAuthenticator(
      * So this waits until it is gone, and has said so.
      */
     private suspend fun awaitPinScreenGone() {
-        delay(PIN_SCREEN_MILLIS)
+        delay(PIN_SCREEN_OPENS_MILLIS)
         activity.lifecycle.withResumed {}
-        delay(PIN_SCREEN_MILLIS)
+        delay(PIN_SCREEN_CLOSES_MILLIS)
     }
 
     /**
@@ -238,7 +238,9 @@ class AndroidWcmpAuthenticator(
         /** The phone's own lock takes this screen away much sooner than this. */
         private const val LONGEST_LOCKED_MILLIS = 5_000L
 
-        /** How long Android 10 takes to open its PIN screen, and to say that it has closed. */
-        private const val PIN_SCREEN_MILLIS = 1_500L
+        private const val PIN_SCREEN_OPENS_MILLIS = 1_500L
+
+        /** Android 10 says that a PIN screen has closed once it is done with everything else. */
+        private const val PIN_SCREEN_CLOSES_MILLIS = 3_000L
     }
 }

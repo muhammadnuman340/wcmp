@@ -284,9 +284,9 @@ class AndroidWcmpAuthenticatorTest {
 
         // The PIN entered there goes nowhere, and a moment later that screen says that it has closed
         screen.start().resume()
-        pass(1_000)
+        pass(2_800)
         assertEquals("Too early, it would be lost as well", 1, questions.size)
-        pass(1_000)
+        pass(400)
         assertEquals(2, questions.size)
     }
 
@@ -311,9 +311,9 @@ class AndroidWcmpAuthenticatorTest {
 
         // The PIN entered there goes nowhere, and a moment later that screen says that it has closed too
         screen.start().resume()
-        pass(1_000)
+        pass(2_800)
         assertEquals("Too early, it would be lost as well", 1, questions.size)
-        pass(1_000)
+        pass(400)
         assertEquals(2, questions.size)
         questions.last().onAuthenticationSucceeded(null)
         pass(0)
