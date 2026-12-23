@@ -37,6 +37,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.numan.wcmp.core.evidence.CameraScreen
 import com.numan.wcmp.core.monitoring.AccessibilityForegroundMonitor
 import com.numan.wcmp.core.monitoring.WcmpAccessibilityService
+import com.numan.wcmp.core.security.AndroidWcmpAuthenticatorTest
 import com.numan.wcmp.data.WcmpRepositoryProvider
 import com.numan.wcmp.data.local.apps.DefaultInstalledAppDataSource
 import com.numan.wcmp.data.local.database.entity.SecurityEventEntity
@@ -97,6 +98,10 @@ class LockedAppFlowTest {
 
     private fun phoneHasScreenLock(value: Boolean) =
         shadowOf(context.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(value)
+
+    private fun phoneHasFingerprint(value: Boolean) =
+        Shadow.extract<ShadowBiometricManager>(context.getSystemService(BiometricManager::class.java))
+            .setCanAuthenticate(value)
 
     private fun waitFor(text: String) = compose.waitUntil(10_000) {
         compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
@@ -687,18 +692,68 @@ class LockedAppFlowTest {
         }
     }
 
+    private fun <A : FragmentActivity> questionOf(scenario: ActivityScenario<A>): Job {
+        lateinit var job: Job
+        scenario.onActivity { job = ReflectionHelpers.getField(it, "authJob") }
+        return job
+    }
+
+    /** WCMP can't close that screen, and the PIN entered there would go nowhere. */
+    @Test
+    @Config(sdk = [29], shadows = [AndroidWcmpAuthenticatorTest.Phone::class])
+    fun `on Android 10 the PIN screen still counts after the screen was off`() {
+        phoneHasFingerprint(false)
+
+        fun <A : FragmentActivity> check(scenario: ActivityScenario<A>, title: String) {
+            shadowOf(context.getSystemService(PowerManager::class.java)).turnScreenOn(true)
+            waitFor(title)
+            shadowOf(Looper.getMainLooper()).idleFor(3, TimeUnit.SECONDS)
+            val question = questionOf(scenario)
+            assertTrue(question.isActive)
+            shadowOf(context.getSystemService(PowerManager::class.java)).turnScreenOn(false)
+            scenario.moveToState(Lifecycle.State.CREATED)
+            shadowOf(Looper.getMainLooper()).idleFor(5, TimeUnit.SECONDS)
+            assertTrue(question.isActive)
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { check(it, "WCMP is locked") }
+        ActivityScenario.launch<AppLockActivity>(lockIntent("com.chat", "Messages"))
+            .use { check(it, "Messages is locked") }
+    }
+
+    /** Android 10's own PIN screen covers WCMP, so the answer always comes while WCMP is out of sight. */
+    @Test
+    @Config(sdk = [29], shadows = [AndroidWcmpAuthenticatorTest.Phone::class])
+    fun `on Android 10 the right PIN opens WCMP now, and not later`() {
+        phoneHasFingerprint(false)
+        fun enterPin(scenario: ActivityScenario<MainActivity>) {
+            waitFor("WCMP is locked")
+            shadowOf(Looper.getMainLooper()).idleFor(3, TimeUnit.SECONDS)
+            scenario.moveToState(Lifecycle.State.CREATED)
+            AndroidWcmpAuthenticatorTest.Phone.questions.last().onAuthenticationSucceeded(null)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            enterPin(scenario)
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            waitFor("Your apps are not locked")
+        }
+        lock.lock()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            enterPin(scenario)
+            // They went elsewhere, and somebody opens WCMP a minute later
+            shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.MINUTES)
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            waitFor("WCMP is locked")
+        }
+    }
+
     /** The phone can lose a question without saying so. Nobody may be locked out because of that. */
     @Test
     fun `Unlock brings a new question when the last one was lost`() {
-        Shadow.extract<ShadowBiometricManager>(context.getSystemService(BiometricManager::class.java))
-            .setCanAuthenticate(true)
+        phoneHasFingerprint(true)
 
         fun <A : FragmentActivity> check(scenario: ActivityScenario<A>, title: String) {
-            fun question(): Job {
-                lateinit var job: Job
-                scenario.onActivity { job = ReflectionHelpers.getField(it, "authJob") }
-                return job
-            }
+            fun question() = questionOf(scenario)
 
             fun tapUnlock() {
                 compose.onNodeWithText("Unlock").performClick()

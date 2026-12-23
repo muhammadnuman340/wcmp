@@ -5,7 +5,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import androidx.core.content.ContextCompat
 import com.numan.wcmp.core.background.WcmpWorkManager
 import com.numan.wcmp.core.problems.Problems
 import com.numan.wcmp.core.security.DeviceAuth
@@ -39,10 +38,8 @@ class WcmpApplication : Application() {
         super.onCreate()
         val startedAt = System.currentTimeMillis()
         // Here and not on a screen, because WCMP may be out of sight by then. For half a minute after
-        // leaving it, it would open again without asking
-        ContextCompat.registerReceiver(
-            this, screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED
-        )
+        // leaving it, it would open again without asking. Only the phone itself can send this
+        registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
         val security = WcmpRepositoryProvider.getSecurityRepository(this)
         // If even this can't be saved there is nowhere left to say so
         val noteScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> })

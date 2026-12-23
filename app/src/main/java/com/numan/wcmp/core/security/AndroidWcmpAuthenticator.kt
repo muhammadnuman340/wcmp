@@ -1,8 +1,10 @@
 package com.numan.wcmp.core.security
 
+import android.app.KeyguardManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.CancellationSignal
+import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
@@ -45,28 +47,56 @@ class AndroidWcmpAuthenticator(
             val result = ask()
             val isTooFast = SystemClock.elapsedRealtime() - askedAt < FASTEST_PERSON_MILLIS
             if (result != AuthenticationResult.CANCELLED || !isTooFast) return result
-            // Pressing Home closes it too, but that also takes this screen away
-            delay(SCREEN_GOES_MILLIS)
-            if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return result
+            if (DeviceAuth.asksOnItsOwnScreen(activity)) {
+                awaitPinScreenGone()
+            } else {
+                // Pressing Home closes it too, but that also takes this screen away
+                delay(SCREEN_GOES_MILLIS)
+                if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return result
+            }
         }
         awaitInFront()
         return ask()
     }
 
     /**
-     * The phone may ignore the request, without telling us, unless this screen is in front. So nothing
-     * may wait between this and asking.
+     * When Android 10 asks for the PIN on a screen of its own, it tells whoever asks at that moment that
+     * such a screen has closed. If that was an earlier one, the new one is still open, but nobody hears it
+     * any more. Asking again before it has closed, and has said so, would lose the next one in turn.
+     */
+    private suspend fun awaitPinScreenGone() {
+        delay(PIN_SCREEN_MILLIS)
+        activity.lifecycle.withResumed {}
+        delay(PIN_SCREEN_MILLIS)
+    }
+
+    /**
+     * The phone may ignore the request, without telling us, unless this screen is in front. So nothing may
+     * wait between this and asking.
      */
     private suspend fun awaitInFront() {
-        do {
+        while (true) {
             activity.lifecycle.withResumed {}
+            // While the phone turns off, or still has its own lock up, this screen can be in front for a
+            // moment. The PIN meant for the phone would then go into our question
+            val isKnownInUse = comesTrue(LONGEST_LOCKED_MILLIS) { isPhoneInUse() || !isInFront() }
             // Being resumed comes first, and having the focus only once the phone is done switching
-            withTimeoutOrNull(MAX_FOCUS_MILLIS) {
-                while (!activity.hasWindowFocus()) delay(30)
-            }
-            // The screen can have turned off in the meantime
-        } while (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+            comesTrue(LONGEST_FOCUS_MILLIS) { activity.hasWindowFocus() || !isInFront() }
+            if (isInFront() && (isPhoneInUse() || !isKnownInUse)) return
+        }
     }
+
+    private fun isInFront() = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+
+    private fun isPhoneInUse() = activity.getSystemService(PowerManager::class.java).isInteractive &&
+        !activity.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+
+    /** @return false if it took too long, so that no phone can keep us waiting for ever. */
+    private suspend fun comesTrue(withinMillis: Long, isTrue: () -> Boolean): Boolean =
+        withTimeoutOrNull(withinMillis) {
+            while (!isTrue()) delay(30)
+            true
+        } ?: false
 
     private suspend fun ask(): AuthenticationResult =
         suspendCancellableCoroutine { continuation ->
@@ -163,6 +193,12 @@ class AndroidWcmpAuthenticator(
         private const val SCREEN_GOES_MILLIS = 300L
 
         /** Something else can have the focus for good, such as the notification shade. */
-        private const val MAX_FOCUS_MILLIS = 1_500L
+        private const val LONGEST_FOCUS_MILLIS = 1_500L
+
+        /** The phone's own lock takes this screen away much sooner than this. */
+        private const val LONGEST_LOCKED_MILLIS = 5_000L
+
+        /** How long Android 10 takes to open its PIN screen, and to say that it has closed. */
+        private const val PIN_SCREEN_MILLIS = 1_500L
     }
 }

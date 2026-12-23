@@ -13,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withResumed
@@ -120,7 +121,8 @@ class MainActivity : FragmentActivity() {
             lock.onLeave()
         } else {
             lock.lock()
-            forgetQuestion()
+            // Unless the PIN screen is Android's own. WCMP can't close that one, and it still counts
+            if (!DeviceAuth.asksOnItsOwnScreen(this)) forgetQuestion()
         }
         forgetPhotosIfLocked()
     }
@@ -161,6 +163,8 @@ class MainActivity : FragmentActivity() {
             when (result) {
                 AuthenticationResult.SUCCESS -> {
                     lock.unlock()
+                    // Android's own PIN screen covers this one. If this one doesn't come back, nobody opened WCMP
+                    if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) lock.onLeave()
                     // If the screen turns off for a moment, this screen may never hear that it was gone
                     hasAsked = false
                 }

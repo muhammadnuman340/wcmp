@@ -1,6 +1,5 @@
 package com.numan.wcmp.phonetest
 
-import android.os.Build
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.numan.wcmp.phonetest.Phone.asksForPin
@@ -92,20 +91,7 @@ class ComingBackTest {
             fact("Unlock had to be tapped after $what")
         }
         enterPin()
-        // Android 10 leaves a PIN screen behind when the screen turns off just as it opens. That one goes nowhere
-        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q && !opens(isOpen) && asksForPin()) {
-            fact("The PIN was asked twice after $what")
-            enterPin()
-        }
         waitUntil("it opening with the PIN after $what") { isOpen() }
-    }
-
-    private fun opens(isOpen: () -> Boolean): Boolean {
-        repeat(20) {
-            if (isOpen()) return true
-            SystemClock.sleep(150)
-        }
-        return false
     }
 
     private fun screenOffAndOn() {

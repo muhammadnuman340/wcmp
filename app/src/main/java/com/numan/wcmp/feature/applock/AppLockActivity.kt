@@ -134,7 +134,8 @@ class AppLockActivity : FragmentActivity() {
         super.onStop()
         if (isChangingConfigurations) return
         hiddenAt = System.currentTimeMillis()
-        // Not when the screen is on: some phones ask for the PIN on a screen that covers this one
+        // Android's own PIN screen covers this one, and WCMP can't close it. The PIN entered there still counts
+        if (DeviceAuth.asksOnItsOwnScreen(this)) return
         if (!isScreenOn() && (authJob?.isActive == true || leaving?.isActive == true)) startOver()
     }
 
