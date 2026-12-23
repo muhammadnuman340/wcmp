@@ -25,6 +25,7 @@ object Phone {
     const val WCMP = "com.numan.wcmp"
     const val NOTES = "com.numan.wcmp.phonetest"
     const val SETTINGS = "com.android.settings"
+    private const val PICTURES = "/data/local/tmp/pictures"
     private const val ACCESS = "$WCMP/$WCMP.core.monitoring.WcmpAccessibilityService"
 
     val device: UiDevice by lazy {
@@ -290,6 +291,30 @@ object Phone {
 
     /** Whether a person could read the notes. Android also lists what is under WCMP's cover. */
     val seesSecret: Boolean get() = sees(text(NotesActivity.SECRET)) && notesAreInView()
+
+    /** Goes back to the notes the way a person does: by tapping their card in the list of recent apps. */
+    fun openNotesFromRecentApps() {
+        device.pressRecentApps()
+        val end = SystemClock.elapsedRealtime() + 3_000
+        while (SystemClock.elapsedRealtime() < end) {
+            val card = runCatching {
+                // The home screen can also have a small icon with this name
+                device.findObjects(By.descContains("Secret notes"))
+                    .firstOrNull { it.visibleBounds.height() > device.displayHeight / 4 }
+            }.getOrNull()
+            if (card != null && runCatching { card.click() }.isSuccess) return
+            SystemClock.sleep(100)
+        }
+        fact("The list of recent apps doesn't name the notes: ${screenText().lines().joinToString(" / ").take(300)}")
+        // The app that was used last is in the middle
+        device.click(device.displayWidth / 2, device.displayHeight / 2)
+    }
+
+    /** Keeps a picture of the screen with the results. WCMP's own screens come out black. */
+    fun picture(name: String) {
+        shell("mkdir -p $PICTURES")
+        shell("screencap -p $PICTURES/$name.png")
+    }
 
     /** Looks for their colour, also when it is dimmed, in a picture of the screen. */
     fun notesAreInView(): Boolean {

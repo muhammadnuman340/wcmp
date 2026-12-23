@@ -62,6 +62,7 @@ run 6-health HealthTest
 run 7-coming-back ComingBackTest
 run 3-force-stop StopTest
 adb logcat -d > "$OUT/logcat-1.txt"
+adb pull /data/local/tmp/pictures "$OUT/pictures" > /dev/null 2>&1
 
 echo "== restart"
 adb reboot; sleep 5; wait_for_phone; adb logcat -G 16M

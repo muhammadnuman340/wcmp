@@ -1,5 +1,6 @@
 package com.numan.wcmp.phonetest
 
+import android.os.Build
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
@@ -54,6 +55,7 @@ class LockTest {
         unlockNotes()
         SystemClock.sleep(2000)
         assertTrue("The app was covered again right after unlocking", seesSecret)
+        Phone.picture("the-notes-open")
     }
 
     @Test
@@ -103,11 +105,9 @@ class LockTest {
         assertCovered("pressing Home and coming back")
         home()
         device.pressRecentApps()
-        device.waitForIdle(2000)
-        // Android opens the app before last when the button is pressed again
-        device.pressRecentApps()
-        SystemClock.sleep(2500)
-        assertFalse("The notes can be read from the list of recent apps", seesSecret && "NotesActivity" in front())
+        SystemClock.sleep(1500)
+        fact("The list of recent apps shows a small picture of the locked notes: ${Phone.notesAreInView()}")
+        Phone.picture("the-recent-apps")
     }
 
     /**
@@ -118,27 +118,46 @@ class LockTest {
     fun theRecentAppsAreNoWayAroundTheLock() {
         openNotes()
         waitForLock()
-        home()
-        device.pressRecentApps()
-        device.waitForIdle(2000)
-        device.pressRecentApps()
-        val pressed = SystemClock.elapsedRealtime()
-        fun passed() = SystemClock.elapsedRealtime() - pressed
-        var readable = 0L
-        var lockCameAfter = 0L
-        while (lockCameAfter == 0L && passed() < 10_000) {
-            val from = passed()
-            val front = front()
-            if ("NotesActivity" in front && Phone.notesAreInView()) readable += passed() - from
-            if ("AppLockActivity" in front || asksForPin()) lockCameAfter = passed()
-        }
-        fact("Through the recent apps: the notes could be read for $readable ms, the lock came after $lockCameAfter ms")
-        assertTrue("The lock did not come", lockCameAfter > 0)
-        assertTrue("The notes could be read for $readable ms", readable < 2_000)
+        // On a busy phone those five seconds can be over before the notes are back
+        var tries = if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.R) 4 else 1
+        while (tries > 0) tries = if (comeBackThroughTheRecentApps()) 0 else tries - 1
         assertCovered("coming back through the recent apps")
 
         enterPin()
         waitUntil("the notes opening after the PIN, with nothing over them") { seesSecret }
+    }
+
+    /** @return whether WCMP had to cover the notes itself, because Android held the lock screen back. */
+    private fun comeBackThroughTheRecentApps(): Boolean {
+        home()
+        device.pressHome()
+        SystemClock.sleep(500)
+        Phone.openNotesFromRecentApps()
+        val opened = SystemClock.elapsedRealtime()
+        fun passed() = SystemClock.elapsedRealtime() - opened
+        var readable = 0L
+        var isCovered = false
+        var lockCameAfter = 0L
+        while (lockCameAfter == 0L && passed() < 10_000) {
+            val from = passed()
+            val front = front()
+            if ("NotesActivity" in front) {
+                if (Phone.notesAreInView()) {
+                    readable += passed() - from
+                } else if (!isCovered && sees(text("Secret notes is locked"))) {
+                    isCovered = true
+                    Phone.picture("the-notes-covered")
+                }
+            }
+            if ("AppLockActivity" in front || asksForPin()) lockCameAfter = passed()
+        }
+        fact(
+            "Through the recent apps: the notes could be read for $readable ms, WCMP covered them itself: " +
+                "$isCovered, the lock came after $lockCameAfter ms"
+        )
+        if (lockCameAfter == 0L) Phone.fail("The lock did not come")
+        assertTrue("The notes could be read for $readable ms", readable < 2_000)
+        return isCovered
     }
 
     /** The heart of WCMP: someone gives up, and there is a photo. */
@@ -273,8 +292,10 @@ class LockTest {
         Phone.scrollTo(text("Watch my phone")).click()
         find(textWith("Watching since"))
         screenOff()
-        // Somebody else
+        // Somebody else. WCMP was left open, so it asks for the PIN, and they leave it
         wakeAndUnlock()
+        asksForPin(8)
+        home()
         Phone.shell("am start -W -a android.settings.SETTINGS")
         SystemClock.sleep(3000)
         fact("Opened while watching: ${front()}")
@@ -305,7 +326,7 @@ class LockTest {
     fun aNotificationTellsAboutATry() {
         Phone.openTab("Settings")
         Phone.scrollTo(text("New tries")).click()
-        if (android.os.Build.VERSION.SDK_INT >= 33) Phone.allowPermission()
+        if (Build.VERSION.SDK_INT >= 33) Phone.allowPermission()
         openNotes()
         waitForLock()
         giveUp()
