@@ -1,5 +1,6 @@
 package com.numan.wcmp.feature.health
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -60,7 +61,8 @@ fun HealthScreen(
     onFix: (HealthTopic) -> Unit,
     onOpenAttempt: (Attempt) -> Unit,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    scroll: ScrollState = rememberScrollState()
 ) {
     LifecycleResumeEffect(Unit) {
         onRefresh()
@@ -69,7 +71,7 @@ fun HealthScreen(
     Column(
         modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scroll)
             .padding(bottom = 32.dp)
     ) {
         Row(Modifier.padding(start = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {

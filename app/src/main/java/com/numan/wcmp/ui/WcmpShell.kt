@@ -20,6 +20,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -84,7 +85,6 @@ private data class Place(
     val attemptId: String? = null,
     val reportId: Long? = null
 ) {
-    /** Each place keeps its own scroll position under this name. */
     val key: String get() = "$tab/$isHealth/$attemptId/$reportId"
     val depth: Int get() = (if (isHealth) 1 else 0) + (if (attemptId != null || reportId != null) 1 else 0)
 }
@@ -119,6 +119,7 @@ fun WcmpShell(
     val savedScreens = rememberSaveableStateHolder()
     val appsList = rememberLazyListState()
     val activityList = rememberLazyListState()
+    val healthScroll = rememberScrollState()
 
     fun refresh() {
         home.refresh()
@@ -129,11 +130,8 @@ fun WcmpShell(
         onPauseOrDispose { }
     }
     LaunchedEffect(tab) { if (tab == Tab.ACTIVITY) activity.onOpened() else activity.onLeft() }
-    // A new health check starts at the top, where the things to look at are
     LaunchedEffect(isHealthOpen) {
-        if (isHealthOpen) return@LaunchedEffect
-        Tab.entries.forEach { savedScreens.removeState(Place(it, isHealth = true).key) }
-        health.forgetPhotoCheck()
+        if (!isHealthOpen) health.forgetPhotoCheck()
     }
 
     var askedForCameraAt by remember { mutableLongStateOf(0L) }
@@ -215,6 +213,12 @@ fun WcmpShell(
         activityFilter = filter
         isHealthOpen = false
         tab = Tab.ACTIVITY
+    }
+
+    /** Always from the top, where the things to look at are. Coming back to an open one keeps the place. */
+    fun openHealth() {
+        isHealthOpen = true
+        scope.launch { healthScroll.scrollTo(0) }
     }
 
     LaunchedEffect(opensActivity) {
@@ -350,7 +354,8 @@ fun WcmpShell(
                                     onRefresh = health::refresh,
                                     onFix = ::fix,
                                     onOpenAttempt = { openAttemptId = it.id },
-                                    onBack = { isHealthOpen = false }
+                                    onBack = { isHealthOpen = false },
+                                    scroll = healthScroll
                                 )
                                 return@SaveableStateProvider
                             }
@@ -373,7 +378,7 @@ fun WcmpShell(
                                         onStopWatching = ::stopWatching,
                                         onOpenReport = { openReportId = state?.watch?.id },
                                         onOpenSettings = { tab = Tab.SETTINGS },
-                                        onOpenHealth = { isHealthOpen = true },
+                                        onOpenHealth = ::openHealth,
                                         // Only once they have been to Android settings and it is still off
                                         onAccessHelp = if (hasAskedForAccess && canBeBlocked) {
                                             { showAccessHelp = true }
@@ -403,7 +408,7 @@ fun WcmpShell(
                                     val state by settings.uiState.collectAsStateWithLifecycle()
                                     SettingsScreen(
                                         state = state,
-                                        onOpenHealth = { isHealthOpen = true },
+                                        onOpenHealth = ::openHealth,
                                         onSetTakesPhotos = settings::setTakesPhotos,
                                         onAllowCamera = allowCamera,
                                         onTakeTestPhoto = settings::takeTestPhoto,

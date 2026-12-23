@@ -10,12 +10,14 @@ import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.os.Build
+import android.os.Bundle
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isOn
@@ -283,12 +285,22 @@ class LockedAppFlowTest {
                     assertEquals(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS, lastStarted(it)?.action)
                 }
                 Settings.Global.putInt(resolver, Settings.Global.ADB_ENABLED, 0)
-                scenario.moveToState(Lifecycle.State.STARTED)
+                scenario.moveToState(Lifecycle.State.CREATED)
                 scenario.moveToState(Lifecycle.State.RESUMED)
                 waitFor("USB debugging is off")
                 waitFor("1 saved photo doesn't open")
 
-                // The next time is a new look, from the top
+                // The next time is a new look, from the top. Leaving WCMP while it is open must not change that
+                compose.onNodeWithText("Other apps with special access").performScrollTo()
+                compose.waitForIdle()
+                compose.onNodeWithText("This is what Android tells WCMP", substring = true).assertIsNotDisplayed()
+                scenario.moveToState(Lifecycle.State.CREATED)
+                // Android does this each time, and Robolectric does not
+                scenario.onActivity {
+                    InstrumentationRegistry.getInstrumentation().callActivityOnSaveInstanceState(it, Bundle())
+                }
+                scenario.moveToState(Lifecycle.State.RESUMED)
+                compose.waitForIdle()
                 scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
                 waitFor("Privacy policy")
                 compose.onNodeWithText("Health check").performClick()
