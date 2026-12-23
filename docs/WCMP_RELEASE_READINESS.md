@@ -35,11 +35,13 @@
 - **Screenshots**: Blocked via `FLAG_SECURE` on sensitive activities and every screen of WCMP itself.
 - **Backups**: Explicitly disabled (`android:allowBackup="false"`).
 - **Logging**: Production source has been scrubbed of all `Log.d` and stack trace leakage.
+- **Health check**: Reads settings that need no permission, when the owner opens it. The readings are shown and never saved. It gives no score, and says what WCMP can't see.
+- **Seeing other apps**: The manifest asks to see home screens, apps with an accessibility service, apps that read notifications and device admin apps, to name them. This needs no permission.
 
 ## 6. Automated Test Results
-- **JVM Unit Tests**: 215 passed. They cover encryption, the photo key when the key store fails, gaps in protection, notifications, the lock and the ways around it, Watch my phone, the database upgrade from version 6, the app list, the activity log, the real screens, and a picture of every screen.
+- **JVM Unit Tests**: 236 passed. They cover the health check, encryption, the photo key when the key store fails, gaps in protection, notifications, the lock and the ways around it, Watch my phone, the database upgrade from version 6, the app list, the activity log, the real screens, and a picture of every screen.
 
-- **Virtual phones**: `.github/workflows/virtual-phone.yml` installs the release build on Android 10, 14 and 16 and uses it like a person would: 29 checks on each. They cover first use, locking and unlocking with the PIN, wrong PINs, Back, Home, switching apps, the screen turning off, photos, notifications, Watch my phone, locking Settings, turning the access off, a force stop, a restart and an update. See section 9.
+- **Virtual phones**: `.github/workflows/virtual-phone.yml` installs the release build on Android 10, 14 and 16 and uses it like a person would: 29 checks on each. They cover first use, locking and unlocking with the PIN, wrong PINs, Back, Home, switching apps, the screen turning off, photos, notifications, Watch my phone, locking Settings, turning the access off, a force stop, a restart and an update. See section 9. All passed on 23 December 2026, before the health check was added. Three checks for the health check are written and have not run yet.
 
 ## 7. Build Results
 - **Debug**: `assembleDebug` builds successfully.
@@ -100,6 +102,12 @@ Automated tests cover the lock logic and draw every screen, but not real fingerp
 
 ### Problems
 - [ ] After all tests, look in Settings under About. If Problems is there, open it, copy the text and send it.
+
+### Health check
+- [ ] Open it from Home and from Settings. Each line matches this phone's own settings.
+- [ ] Tap a line with a green label: the right Android page opens. Change the setting, come back: the line has changed.
+- [ ] Check the saved photos. All of them open.
+- [ ] "Other apps with special access" names the apps that Android's own lists show.
 
 ### Photos
 - [ ] Save a copy of a photo. It appears in the gallery, in the WCMP folder.

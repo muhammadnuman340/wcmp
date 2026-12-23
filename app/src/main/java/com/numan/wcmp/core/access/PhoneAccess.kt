@@ -80,6 +80,20 @@ object PhoneAccess {
         ) {}
     }
 
+    /** Android's list of every app with Accessibility access, for looking at the others. */
+    fun openAllAccessibility(context: Context) =
+        open(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+
+    fun openNotificationAccess(context: Context) =
+        open(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+
+    fun openDeveloperOptions(context: Context) =
+        open(context, Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+
+    fun openAboutPhone(context: Context) =
+        open(context, Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))
+
+    /** Android's Security page. Device admin apps are under it too. */
     fun openScreenLockSettings(context: Context) =
         open(context, Intent(Settings.ACTION_SECURITY_SETTINGS))
 

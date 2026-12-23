@@ -45,6 +45,10 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.checkRoboAccessibility
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckPreset
 import com.numan.wcmp.R
+import com.numan.wcmp.core.health.PhoneReadings
+import com.numan.wcmp.core.health.PhotoCheck
+import com.numan.wcmp.core.health.PhotoFault
+import com.numan.wcmp.core.health.SpecialApp
 import com.numan.wcmp.domain.watch.WatchMoment
 import com.numan.wcmp.domain.watch.WatchReport
 import com.numan.wcmp.domain.evidence.PhotoProblem
@@ -62,6 +66,8 @@ import com.numan.wcmp.feature.applock.AppLockScreen
 import com.numan.wcmp.feature.applock.LockPrompt
 import com.numan.wcmp.feature.apps.AppsScreen
 import com.numan.wcmp.feature.apps.AppsUiState
+import com.numan.wcmp.feature.health.HealthScreen
+import com.numan.wcmp.feature.health.HealthState
 import com.numan.wcmp.feature.home.HomeScreen
 import com.numan.wcmp.feature.home.HomeUiState
 import com.numan.wcmp.feature.home.LockStatus
@@ -251,6 +257,51 @@ class ScreenshotTest {
             Settings(SettingsUiState(notifiesTries = true, notifiesProtection = true, canNotify = false, problems = problems))
         }
     }
+    private val healthy = HealthState(
+        phone = PhoneReadings(
+            securityUpdate = LocalDate.now().minusMonths(1),
+            notificationReaders = listOf(SpecialApp("Watch companion", false), SpecialApp("Digital Wellbeing", true)),
+            admins = listOf(SpecialApp("Find My Device", true))
+        ),
+        lockedApps = setOf("bank", "gallery", "com.android.settings"),
+        photos = attempts.filter { it.photoId != null }
+    )
+    private val unhealthy = healthy.copy(
+        phone = healthy.phone.copy(
+            isBackgroundRestricted = true,
+            canUseCamera = false,
+            hasUsbDebugging = true,
+            securityUpdate = LocalDate.now().minusMonths(14),
+            screenReaders = listOf(SpecialApp("Phone Helper", false))
+        ),
+        isAccessRunning = false,
+        lockedApps = setOf("bank", "gallery"),
+        gaps = listOf(gap(GapCause.NOT_RUNNING, time(0, 9, 0), null), gap(GapCause.LOCK_OFF, time(1, 9, 0), time(1, 9, 9))),
+        photoCheck = PhotoCheck.Done(setOf("p1", "p2", "p3"), mapOf("p1" to PhotoFault.NO_KEY, "p2" to PhotoFault.DAMAGED))
+    )
+
+    @Test fun health() = shoot("health") { Tabs(Tab.HOME) { Health(healthy) } }
+    @Test fun health_light() = shoot("health-light", dark = false) { Tabs(Tab.HOME) { Health(healthy) } }
+    @Test fun health_large_text() = shoot("health-large-text", fontScale = 2f) { Tabs(Tab.HOME) { Health(unhealthy) } }
+    @Test
+    @Config(qualifiers = "w360dp-h2000dp-xhdpi")
+    fun health_whole() = shoot("health-whole") { Tabs(Tab.HOME) { Health(healthy) } }
+    @Test
+    @Config(qualifiers = "w360dp-h2700dp-xhdpi")
+    fun health_to_look_at() = shoot("health-to-look-at") { Tabs(Tab.HOME) { Health(unhealthy) } }
+    @Test
+    @Config(qualifiers = "w360dp-h2700dp-xhdpi")
+    fun health_to_look_at_light() = shoot("health-to-look-at-light", dark = false) {
+        Tabs(Tab.HOME) {
+            Health(
+                unhealthy.copy(
+                    phone = unhealthy.phone.copy(hasScreenLock = false, isAccessAllowed = false, canNotify = false),
+                    isAppLockOn = false, lockedApps = emptySet(), wantsNotifications = true,
+                    photoCheck = PhotoCheck.Running(1, 3)
+                )
+            )
+        }
+    }
     @Test fun settings() = shoot("settings") { Tabs(Tab.SETTINGS) { Settings() } }
     @Test fun settings_light() = shoot("settings-light", dark = false) { Tabs(Tab.SETTINGS) { Settings() } }
     @Test fun lock() = shoot("lock") { Lock("Messages", LockPrompt.WAITING) }
@@ -354,7 +405,7 @@ class ScreenshotTest {
 
     @Composable
     private fun Home(state: HomeUiState, onAccessHelp: (() -> Unit)? = null) =
-        HomeScreen(state, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, onAccessHelp)
+        HomeScreen(state, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, onAccessHelp)
 
     @Composable
     private fun Activity(
@@ -365,7 +416,10 @@ class ScreenshotTest {
 
     @Composable
     private fun Settings(state: SettingsUiState = SettingsUiState()) =
-        SettingsScreen(state, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        SettingsScreen(state, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+
+    @Composable
+    private fun Health(state: HealthState) = HealthScreen(state, {}, {}, {}, {})
 
     private fun gap(cause: GapCause, start: Long, end: Long?) =
         Attempt("gap", Attempt.Kind.NOT_PROTECTED, null, null, start, null, gap = ProtectionGap(cause, end))

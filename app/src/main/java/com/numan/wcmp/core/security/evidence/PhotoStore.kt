@@ -11,6 +11,7 @@ import android.provider.MediaStore
 import android.util.LruCache
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.exifinterface.media.ExifInterface
+import com.numan.wcmp.core.health.PhotoFault
 import com.numan.wcmp.core.problems.Problems
 import com.numan.wcmp.data.repository.SecurityRepository
 import com.numan.wcmp.ui.components.PhotoResult
@@ -45,6 +46,25 @@ class PhotoStore(
         } catch (_: Exception) {
             PhotoResult.Unreadable
         }
+    }
+
+    /** Reads the whole photo without showing or keeping it. Null when nothing is wrong with it. */
+    suspend fun check(photoId: String): PhotoFault? = withContext(Dispatchers.IO) {
+        val file = file(photoId)
+        val fault = try {
+            if (file.exists()) {
+                EvidenceCrypto.validateIntegrity(keyManager.value, file)
+                null
+            } else PhotoFault.MISSING
+        } catch (e: KeyUnavailableException) {
+            Problems.note("Checking a photo", e)
+            PhotoFault.NO_KEY
+        } catch (_: Exception) {
+            if (file.exists()) PhotoFault.DAMAGED else PhotoFault.MISSING
+        }
+        // It may have been deleted while it was being read
+        val isStillSaved = fault == null || securityRepository.getVaultEvidence(photoId).first() != null
+        fault.takeIf { isStillSaved }
     }
 
     /**

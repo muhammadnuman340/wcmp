@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.numan.wcmp.R
 import com.numan.wcmp.feature.activity.Attempt
 import com.numan.wcmp.feature.activity.AttemptRow
+import com.numan.wcmp.feature.health.HealthRow
 import com.numan.wcmp.feature.watch.WatchCard
 import com.numan.wcmp.ui.art.Shield
 import com.numan.wcmp.ui.art.Wordmark
@@ -80,6 +81,7 @@ fun HomeScreen(
     onOpenActivity: () -> Unit,
     onOpenPhotos: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenHealth: () -> Unit,
     onStartWatching: () -> Unit,
     onStopWatching: () -> Unit,
     onOpenReport: () -> Unit,
@@ -153,6 +155,11 @@ fun HomeScreen(
         if (hasStarted) WeekStrip(state.week, onOpenActivity)
 
         Setup(state, onSetScreenLock, onAllowAccess, onChooseApps, onAllowCamera)
+
+        // On a new phone, setting up comes first
+        if (hasStarted) {
+            CardGroup(Modifier.padding(top = 28.dp)) { HealthRow(onOpenHealth) }
+        }
     }
 
     if (askToTurnOff) {

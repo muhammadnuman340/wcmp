@@ -41,6 +41,9 @@ import com.numan.wcmp.domain.evidence.EvidenceCaptureRequest
 import com.numan.wcmp.domain.evidence.EvidenceCaptureResult
 import com.numan.wcmp.feature.applock.AppLockActivity
 import com.numan.wcmp.feature.watch.WatchTileService
+import com.numan.wcmp.feature.vault.model.VaultCategory
+import com.numan.wcmp.feature.vault.model.VaultEvidence
+import com.numan.wcmp.feature.vault.model.VaultEvidenceType
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -243,6 +246,58 @@ class LockedAppFlowTest {
             }
         } finally {
             runBlocking { security.deleteSecurityEvent(event.id) }
+        }
+    }
+
+    @Test
+    fun `the health check finds a lost photo, and follows Android's settings`() {
+        val security = WcmpRepositoryProvider.getSecurityRepository(context)
+        val resolver = context.contentResolver
+        val lost = VaultEvidence(
+            id = "lost", title = "", type = VaultEvidenceType.PHOTO, relatedEvent = "MANUAL_TEST", timestamp = "1000",
+            size = "", category = VaultCategory.PHOTOS
+        )
+        runBlocking { security.insertVaultEvidence(lost) }
+        Settings.Global.putInt(resolver, Settings.Global.ADB_ENABLED, 1)
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { lock.unlock() }
+                waitFor("Your apps are not locked")
+                compose.onAllNodesWithText("Settings")[0].performClick()
+                waitFor("Health check")
+                compose.onNodeWithText("Health check").performClick()
+                waitFor("USB debugging is on")
+                waitFor("1 saved photo")
+
+                compose.onNodeWithText("Check them now", substring = true).performScrollTo().performClick()
+                waitFor("1 saved photo doesn't open")
+                compose.onNodeWithText("Test photo", substring = true).performScrollTo().performClick()
+                waitFor("Delete")
+                scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+                waitFor("1 saved photo doesn't open")
+
+                // They turn it off in Android's settings and come back
+                compose.onNodeWithText("USB debugging is on", substring = true).performScrollTo().performClick()
+                compose.waitForIdle()
+                scenario.onActivity {
+                    assertEquals(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS, lastStarted(it)?.action)
+                }
+                Settings.Global.putInt(resolver, Settings.Global.ADB_ENABLED, 0)
+                scenario.moveToState(Lifecycle.State.STARTED)
+                scenario.moveToState(Lifecycle.State.RESUMED)
+                waitFor("USB debugging is off")
+                waitFor("1 saved photo doesn't open")
+
+                // The next time is a new look, from the top
+                scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+                waitFor("Privacy policy")
+                compose.onNodeWithText("Health check").performClick()
+                waitFor("Check them now")
+                compose.onNodeWithText("This is what Android tells WCMP", substring = true).assertIsDisplayed()
+            }
+        } finally {
+            Settings.Global.putInt(resolver, Settings.Global.ADB_ENABLED, 0)
+            runBlocking { security.deleteVaultEvidence("lost") }
         }
     }
 

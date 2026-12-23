@@ -6,20 +6,29 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import androidx.test.core.app.ApplicationProvider
+import com.numan.wcmp.core.health.PhotoFault
 import com.numan.wcmp.core.security.evidence.EvidenceCrypto
+import com.numan.wcmp.core.security.evidence.EvidenceKeyManager
+import com.numan.wcmp.core.security.evidence.KeyUnavailableException
 import com.numan.wcmp.core.security.evidence.OneKey
 import com.numan.wcmp.core.security.evidence.PhotoStore
 import com.numan.wcmp.data.repository.SecurityRepository
+import com.numan.wcmp.feature.vault.model.VaultCategory
+import com.numan.wcmp.feature.vault.model.VaultEvidence
+import com.numan.wcmp.feature.vault.model.VaultEvidenceType
 import com.numan.wcmp.ui.components.PhotoResult
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
@@ -81,6 +90,49 @@ class PhotoStoreTest {
     @Test
     fun `says so when a photo is missing`() = runBlocking {
         assertEquals(PhotoResult.Unreadable, store.load("nope", 1600))
+    }
+
+    /** A store whose list still has the photo, or no longer. */
+    private fun storeWith(record: VaultEvidence?, keyManager: EvidenceKeyManager = keys): PhotoStore {
+        val records = mock<SecurityRepository> { on { getVaultEvidence("p1") } doReturn flowOf(record) }
+        return PhotoStore(folder.root, records, lazyOf(keyManager))
+    }
+
+    private val record = VaultEvidence(
+        id = "p1", title = "", type = VaultEvidenceType.PHOTO, relatedEvent = "", timestamp = "1", size = "",
+        category = VaultCategory.PHOTOS
+    )
+
+    @Test
+    fun `checking says what is wrong with a photo`() = runBlocking {
+        val store = storeWith(record)
+        assertNull(store.check("p1"))
+
+        val whole = encrypted.readBytes()
+        encrypted.writeBytes(whole.clone().also { it[whole.size / 2]++ })
+        assertEquals(PhotoFault.DAMAGED, store.check("p1"))
+        encrypted.writeBytes(whole.copyOf(whole.size - 40))
+        assertEquals(PhotoFault.DAMAGED, store.check("p1"))
+        encrypted.writeBytes(ByteArray(0))
+        assertEquals(PhotoFault.DAMAGED, store.check("p1"))
+
+        encrypted.delete()
+        assertEquals(PhotoFault.MISSING, store.check("p1"))
+    }
+
+    @Test
+    fun `a key that is not there is not called damage`() = runBlocking {
+        val noKeys = object : EvidenceKeyManager {
+            override fun keyForNewPhoto(newestUsed: Int) = throw KeyUnavailableException("no")
+            override fun keyFor(number: Int) = throw KeyUnavailableException("no")
+        }
+        assertEquals(PhotoFault.NO_KEY, storeWith(record, noKeys).check("p1"))
+    }
+
+    @Test
+    fun `a photo deleted during the check is not reported`() = runBlocking {
+        encrypted.delete()
+        assertNull(storeWith(null).check("p1"))
     }
 
     @Test

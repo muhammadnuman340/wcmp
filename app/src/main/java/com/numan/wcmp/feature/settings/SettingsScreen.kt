@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.numan.wcmp.BuildConfig
 import com.numan.wcmp.R
 import com.numan.wcmp.domain.protection.RelockDelay
+import com.numan.wcmp.feature.health.HealthRow
 import com.numan.wcmp.ui.art.Shield
 import com.numan.wcmp.ui.art.Wordmark
 import com.numan.wcmp.ui.components.CardEdge
@@ -58,6 +59,7 @@ private val KeepOptions = listOf(0, 90, 30)
 @Composable
 fun SettingsScreen(
     state: SettingsUiState,
+    onOpenHealth: () -> Unit,
     onSetTakesPhotos: (Boolean) -> Unit,
     onAllowCamera: () -> Unit,
     onTakeTestPhoto: () -> Unit,
@@ -85,8 +87,9 @@ fun SettingsScreen(
             .padding(bottom = 32.dp)
     ) {
         ScreenTitle(stringResource(R.string.tab_settings))
+        CardGroup { HealthRow(onOpenHealth) }
 
-        SectionTitle(stringResource(R.string.settings_lock), isFirst = true)
+        SectionTitle(stringResource(R.string.settings_lock))
         CardGroup {
             InfoRow(
                 leading = { IconTile(R.drawable.ic_lock, size = 40.dp, tint = colors.good) },

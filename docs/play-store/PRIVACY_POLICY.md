@@ -28,6 +28,10 @@ Only if you turn them on. They can name the app that someone tried to open, and 
 
 WCMP keeps a list of errors it ran into, so that you can copy it from Settings. It is never sent anywhere.
 
+## Health check
+
+When you open it, WCMP reads some settings of this phone, such as whether it has a screen lock and which other apps can read your screen or notifications. It shows them to you, and does not save or send them.
+
 ## Storage
 
 Photos are encrypted with a key held by Android Keystore. The activity log is kept in the app's private storage. Nothing is included in Android backups.

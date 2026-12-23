@@ -299,5 +299,128 @@
     <string name="accessibility_disclosure_agree">Agree</string>
     <string name="accessibility_disclosure_decline">No thanks</string>
     <string name="privacy_policy_title">Privacy policy</string>
-    <string name="privacy_policy_body">WCMP is made by NumanX Studio. It keeps your data on your phone. It has no account, ads or analytics, and we never receive your data.\n\nApp activity: with Accessibility access, WCMP sees which app is on screen so it can lock the apps you choose. It logs when protected apps are opened and whether unlocking worked, and when your apps stopped being locked. It does not read text or passwords.\n\nWatch my phone: only while you turn this on, WCMP saves each time the phone is unlocked, and the name, time and length of use of every app that is opened. It stops when you turn it off.\n\nInstalled apps: WCMP lists the apps you can launch so that you can choose which to protect.\n\nCamera: if you allow it, WCMP takes a front camera photo when unlocking a protected app fails or is cancelled, or when you ask it to. If you save a copy of a photo to your gallery, that copy is not encrypted and other apps can see it.\n\nNotifications: only if you turn them on. They can name the app that someone tried to open, and never show a photo.\n\nErrors: WCMP keeps a list of errors it ran into, so that you can copy it from Settings. It is never sent anywhere.\n\nStorage: photos are encrypted with a key held by Android Keystore. The activity log is kept in the app\'s private storage. Nothing is included in Android backups.\n\nDeleting data: you can delete single entries in Activity, or all of them in Settings. You can also have WCMP delete old activity by itself. Uninstalling WCMP deletes everything except photo copies in your gallery.\n\nPermissions: every permission is optional and can be removed in Android settings.\n\nUse WCMP only on a phone that you own. Laws on taking photos of other people differ by country.\n\nContact: numanxstudio@gmail.com</string>
+    <string name="privacy_policy_body">WCMP is made by NumanX Studio. It keeps your data on your phone. It has no account, ads or analytics, and we never receive your data.\n\nApp activity: with Accessibility access, WCMP sees which app is on screen so it can lock the apps you choose. It logs when protected apps are opened and whether unlocking worked, and when your apps stopped being locked. It does not read text or passwords.\n\nWatch my phone: only while you turn this on, WCMP saves each time the phone is unlocked, and the name, time and length of use of every app that is opened. It stops when you turn it off.\n\nInstalled apps: WCMP lists the apps you can launch so that you can choose which to protect.\n\nCamera: if you allow it, WCMP takes a front camera photo when unlocking a protected app fails or is cancelled, or when you ask it to. If you save a copy of a photo to your gallery, that copy is not encrypted and other apps can see it.\n\nNotifications: only if you turn them on. They can name the app that someone tried to open, and never show a photo.\n\nErrors: WCMP keeps a list of errors it ran into, so that you can copy it from Settings. It is never sent anywhere.\n\nHealth check: when you open it, WCMP reads some settings of this phone, such as whether it has a screen lock and which other apps can read your screen or notifications. It shows them to you, and does not save or send them.\n\nStorage: photos are encrypted with a key held by Android Keystore. The activity log is kept in the app\'s private storage. Nothing is included in Android backups.\n\nDeleting data: you can delete single entries in Activity, or all of them in Settings. You can also have WCMP delete old activity by itself. Uninstalling WCMP deletes everything except photo copies in your gallery.\n\nPermissions: every permission is optional and can be removed in Android settings.\n\nUse WCMP only on a phone that you own. Laws on taking photos of other people differ by country.\n\nContact: numanxstudio@gmail.com</string>
+
+    <!-- Health check -->
+    <string name="health_title">Health check</string>
+    <string name="health_entry_body">What this phone allows, and whether your saved photos still open</string>
+    <string name="health_nothing">Nothing stands out</string>
+    <plurals name="health_to_look_at">
+        <item quantity="one">%1$d thing to look at</item>
+        <item quantity="other">%1$d things to look at</item>
+    </plurals>
+    <string name="health_limits">This is what Android tells WCMP right now. WCMP can\'t tell who knows your PIN, and it doesn\'t search for spying apps.</string>
+    <string name="health_locking">Locking your apps</string>
+    <string name="health_records">Photos and notifications</string>
+    <string name="health_phone">This phone</string>
+    <string name="health_other_apps">Other apps with special access</string>
+    <string name="health_other_apps_body">Make sure you know these apps. Android doesn\'t let WCMP see every kind of access.</string>
+    <string name="health_open_accessibility">Open Accessibility settings</string>
+    <string name="health_in_settings">Change this in Settings</string>
+
+    <string name="health_screen_lock">This phone has a screen lock</string>
+    <string name="health_no_screen_lock">This phone has no screen lock</string>
+    <string name="health_no_screen_lock_body">Without a PIN, pattern or password there is nothing to lock your apps with.</string>
+    <string name="health_access">WCMP can see which app opens</string>
+    <string name="health_access_body">Its Accessibility access is on, and Android is running it.</string>
+    <string name="health_access_off">WCMP can\'t see which app opens</string>
+    <string name="health_access_off_body">Its Accessibility access is off, so no app is locked.</string>
+    <string name="health_access_stopped">Android isn\'t running WCMP</string>
+    <string name="health_access_stopped_body">Its Accessibility access is on, but Android stopped it, so no app is locked. Switch it off and on again.</string>
+    <string name="health_app_lock">App Lock is on</string>
+    <string name="health_app_lock_off">App Lock is off</string>
+    <string name="health_app_lock_off_body">Every app opens without a check.</string>
+    <plurals name="health_locked_apps">
+        <item quantity="one">%1$d app is chosen to be locked</item>
+        <item quantity="other">%1$d apps are chosen to be locked</item>
+    </plurals>
+    <string name="health_no_locked_apps">No app is locked</string>
+    <string name="health_no_locked_apps_body">Choose which apps should ask before they open.</string>
+    <string name="health_settings_locked">The Settings app is locked</string>
+    <string name="health_settings_locked_body">Switching WCMP off there asks for your PIN or fingerprint first.</string>
+    <string name="health_settings_open">The Settings app isn\'t locked</string>
+    <string name="health_settings_open_body">Someone holding your unlocked phone can switch WCMP off there.</string>
+    <string name="health_settings_open_action">Lock it under Apps</string>
+    <string name="health_background">Android lets WCMP run in the background</string>
+    <string name="health_background_body">Some phone makers add a battery setting of their own, which WCMP can\'t read.</string>
+    <string name="health_background_restricted">Battery use is set to Restricted</string>
+    <string name="health_background_restricted_body">Android can hold WCMP back while you aren\'t using it.</string>
+    <plurals name="health_no_gaps">
+        <item quantity="one">No gaps in the last day</item>
+        <item quantity="other">No gaps in the last %1$d days</item>
+    </plurals>
+    <string name="health_no_gaps_body">WCMP noted no time that your apps weren\'t locked.</string>
+    <plurals name="health_gaps">
+        <item quantity="one">%1$d gap in the last %2$d days</item>
+        <item quantity="other">%1$d gaps in the last %2$d days</item>
+    </plurals>
+    <string name="health_gap_open">Your apps weren\'t locked for a while. The last gap is still going on.</string>
+    <string name="health_gap_latest">Your apps weren\'t locked for a while. The last gap began: %1$s.</string>
+    <string name="health_gaps_action">See them in Activity</string>
+
+    <string name="health_camera">WCMP can take photos</string>
+    <string name="health_camera_blocked">The camera isn\'t allowed</string>
+    <string name="health_camera_blocked_body">Photos are switched on, but Android doesn\'t let WCMP take them.</string>
+    <string name="health_camera_off">Photos are switched off</string>
+    <string name="health_camera_off_body">Each try is saved without a photo.</string>
+    <plurals name="health_photos">
+        <item quantity="one">%1$d saved photo</item>
+        <item quantity="other">%1$d saved photos</item>
+    </plurals>
+    <string name="health_photos_body">WCMP can read each one to find out whether it still opens.</string>
+    <string name="health_photos_check">Check them now</string>
+    <string name="health_photos_check_again">Check again</string>
+    <string name="health_photos_checking">Checking %1$d of %2$d</string>
+    <plurals name="health_photos_open">
+        <item quantity="one">Your saved photo opens</item>
+        <item quantity="other">All %1$d saved photos open</item>
+    </plurals>
+    <string name="health_photos_open_body">None is missing, damaged or changed.</string>
+    <plurals name="health_photos_broken">
+        <item quantity="one">%1$d saved photo doesn\'t open</item>
+        <item quantity="other">%1$d saved photos don\'t open</item>
+    </plurals>
+    <plurals name="health_photos_broken_body">
+        <item quantity="one">WCMP checked %1$d. The time and the app of the try are still saved.</item>
+        <item quantity="other">WCMP checked %1$d. The time and the app of these tries are still saved.</item>
+    </plurals>
+    <plurals name="health_photos_more">
+        <item quantity="one">%1$d more photo doesn\'t open</item>
+        <item quantity="other">%1$d more photos don\'t open</item>
+    </plurals>
+    <string name="health_photo_missing">The photo is gone from this phone.</string>
+    <string name="health_photo_damaged">The photo was damaged or changed.</string>
+    <string name="health_photo_no_key">The phone doesn\'t give WCMP its key. Restart the phone and check again before you delete it.</string>
+    <string name="health_notifications">Notifications are on</string>
+    <string name="health_notifications_blocked">Notifications are blocked</string>
+    <string name="health_notifications_blocked_body">You switched them on in WCMP, but Android doesn\'t show them.</string>
+    <string name="health_notifications_allow">Allow notifications</string>
+    <string name="health_notifications_off">Notifications are off</string>
+    <string name="health_notifications_off_body">You only see new tries when you open WCMP.</string>
+
+    <string name="health_usb">USB debugging is off</string>
+    <string name="health_usb_on">USB debugging is on</string>
+    <string name="health_usb_on_body">Someone who can unlock this phone could connect it to a computer and control it from there. Turn it off if you don\'t use it.</string>
+    <string name="health_usb_action">Open Developer options</string>
+    <string name="health_update">Security update: %1$s</string>
+    <string name="health_android">This phone has Android %1$s.</string>
+    <plurals name="health_update_old">
+        <item quantity="one">The update is %1$d month old, so newer security holes may be open.</item>
+        <item quantity="other">The update is %1$d months old, so newer security holes may be open.</item>
+    </plurals>
+    <string name="health_update_action">Look for an update</string>
+
+    <string name="health_no_screen_readers">No other app has Accessibility access</string>
+    <string name="health_no_screen_readers_body">Apps with it can read your screen and tap for you.</string>
+    <string name="health_screen_readers">Can read your screen and tap for you</string>
+    <string name="health_no_notification_readers">No app can read your notifications</string>
+    <string name="health_notification_readers">Can read your notifications</string>
+    <string name="health_open_notification_access">Open notification access</string>
+    <string name="health_no_admins">No device admin apps</string>
+    <string name="health_admins">Device admin apps</string>
+    <string name="health_admins_body">%1$s. They can have powers such as locking or erasing the phone.</string>
+    <string name="health_open_security">Open Security settings</string>
+    <string name="health_not_told">This phone doesn\'t tell WCMP which apps can. Look at Android\'s own list.</string>
+    <string name="health_only_built_in">Only apps that came with the phone: %1$s</string>
+    <string name="health_also_built_in">%1$s. Also these, which came with the phone: %2$s</string>
 </resources>
