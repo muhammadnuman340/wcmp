@@ -22,6 +22,15 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle
+      - name: Fetch the build tools
+        # The servers they come from are sometimes too busy to answer
+        run: |
+          for wait in 20 60 0; do
+            sh gradlew help --no-daemon -q && exit 0
+            sleep $wait
+          done
+          exit 1
       - name: Build the release version with a key that is thrown away
         run: |
           export KEYSTORE_PATH="$RUNNER_TEMP/throwaway.jks" KEYSTORE_PASSWORD=throwaway KEY_ALIAS=test KEY_PASSWORD=throwaway

@@ -405,22 +405,22 @@
     <string name="health_update">Security update: %1$s</string>
     <string name="health_android">This phone has Android %1$s.</string>
     <plurals name="health_update_old">
-        <item quantity="one">The update is %1$d month old, so newer security holes may be open.</item>
-        <item quantity="other">The update is %1$d months old, so newer security holes may be open.</item>
+        <item quantity="one">The update is %1$d month old, so newer security holes may be open. See if there is a newer one.</item>
+        <item quantity="other">The update is %1$d months old, so newer security holes may be open. See if there is a newer one.</item>
     </plurals>
-    <string name="health_update_action">Look for an update</string>
+    <string name="health_update_action">Open About phone</string>
 
     <string name="health_no_screen_readers">No other app has Accessibility access</string>
     <string name="health_no_screen_readers_body">Apps with it can read your screen and tap for you.</string>
     <string name="health_screen_readers">Can read your screen and tap for you</string>
-    <string name="health_no_notification_readers">No app can read your notifications</string>
+    <string name="health_no_notification_readers">No other app has notification access</string>
     <string name="health_notification_readers">Can read your notifications</string>
     <string name="health_open_notification_access">Open notification access</string>
     <string name="health_no_admins">No device admin apps</string>
     <string name="health_admins">Device admin apps</string>
     <string name="health_admins_body">%1$s. They can have powers such as locking or erasing the phone.</string>
     <string name="health_open_security">Open Security settings</string>
-    <string name="health_not_told">This phone doesn\'t tell WCMP which apps can. Look at Android\'s own list.</string>
+    <string name="health_not_told">This phone doesn\'t tell WCMP which apps these are. Look at Android\'s own list.</string>
     <string name="health_only_built_in">Only apps that came with the phone: %1$s</string>
     <string name="health_also_built_in">%1$s. Also these, which came with the phone: %2$s</string>
 </resources>

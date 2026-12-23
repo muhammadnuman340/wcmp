@@ -17,6 +17,7 @@ import com.numan.wcmp.data.repository.SecurityRepository
 import com.numan.wcmp.ui.components.PhotoResult
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -59,8 +60,13 @@ class PhotoStore(
         } catch (e: KeyUnavailableException) {
             Problems.note("Checking a photo", e)
             PhotoFault.NO_KEY
-        } catch (_: Exception) {
-            if (file.exists()) PhotoFault.DAMAGED else PhotoFault.MISSING
+        } catch (_: EvidenceEncryptionException) {
+            PhotoFault.DAMAGED
+        } catch (e: IOException) {
+            if (file.exists()) {
+                Problems.note("Checking a photo", e)
+                PhotoFault.DAMAGED
+            } else PhotoFault.MISSING
         }
         // It may have been deleted while it was being read
         val isStillSaved = fault == null || securityRepository.getVaultEvidence(photoId).first() != null

@@ -108,8 +108,9 @@ object PhoneAccess {
     private fun open(context: Context, intent: Intent) {
         try {
             context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (_: ActivityNotFoundException) {
-            // Some phones lack the exact page, so open the main settings instead
+        } catch (e: RuntimeException) {
+            // Some phones lack the exact page, or keep it to themselves. Open the main settings instead
+            if (e !is ActivityNotFoundException && e !is SecurityException) throw e
             context.startActivity(
                 Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )

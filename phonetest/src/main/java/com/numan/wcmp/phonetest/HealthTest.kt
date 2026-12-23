@@ -223,7 +223,7 @@ class HealthTest {
         follow("Open Developer options")
         openHealthCheck()
         // Only there when the update is old
-        if (runCatching { scrollTo(text("Look for an update")) }.isSuccess) follow("Look for an update")
-        else fact("Look for an update: not shown, because the update is new")
+        if (runCatching { scrollTo(text("Open About phone")) }.isSuccess) follow("Open About phone")
+        else fact("Open About phone: not shown, because the update is new")
     }
 }
