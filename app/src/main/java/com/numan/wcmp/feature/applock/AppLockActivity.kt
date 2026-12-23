@@ -62,6 +62,9 @@ class AppLockActivity : FragmentActivity() {
     /** A question was called off, and may still be on the screen. */
     private var hasClosedQuestion = false
 
+    /** They went to another app after being asked. This screen itself can hear of that much later. */
+    private var isElsewhere = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         secureWindow()
@@ -77,6 +80,7 @@ class AppLockActivity : FragmentActivity() {
         val controller = WcmpRepositoryProvider.getAppLockController(applicationContext)
         controller.follow(this)
         lifecycleScope.launch { controller.leftWhileAsked.collect(::onLeftPinScreen) }
+        lifecycleScope.launch { controller.elsewhere.collect { if (it != packageName) isElsewhere = true } }
 
         val images = DeviceImageSource(applicationContext, WcmpRepositoryProvider.getPhotoStore(this))
         setContent {
@@ -113,7 +117,8 @@ class AppLockActivity : FragmentActivity() {
             return
         }
         val hiddenAt = hiddenAt
-        if (hiddenAt == null && isSameApp) return
+        val isBackDuringPhoto = isElsewhere && leaving?.isActive == true
+        if (hiddenAt == null && isSameApp && !isBackDuringPhoto) return
 
         // They left while they were being asked, and nobody has written that down yet
         if (hiddenAt != null && authJob?.isActive == true && !isLeavingSaved) {
@@ -190,6 +195,7 @@ class AppLockActivity : FragmentActivity() {
         val target = lockedPackage
         prompt = LockPrompt.WAITING
         askedAt = 0
+        isElsewhere = false
         authJob = lifecycleScope.launch {
             if (hasClosedQuestion) {
                 // The phone first has to take that one off the screen

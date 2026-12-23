@@ -732,6 +732,53 @@ class LockedAppFlowTest {
         }
     }
 
+    /** Found on a virtual phone: a slow one says too late that Home was pressed during the photo. */
+    @Test
+    fun `being back before the phone put the lock screen away asks again`() = openAgainDuringPhoto(wasElsewhere = true)
+
+    @Test
+    fun `the locked app opening one more window does not keep anyone who is leaving`() =
+        openAgainDuringPhoto(wasElsewhere = false)
+
+    private fun openAgainDuringPhoto(wasElsewhere: Boolean) {
+        val photoIsDone = CompletableDeferred<Unit>()
+        var isSaved = false
+        withCamera({
+            photoIsDone.await()
+            isSaved = true
+            EvidenceCaptureResult.RejectedByPolicy
+        }) {
+            ActivityScenario.launch<AppLockActivity>(lockIntent("com.chat", "Messages")).use { scenario ->
+                waitFor("Messages is locked")
+                lateinit var screen: AppLockActivity
+                scenario.onActivity {
+                    screen = it
+                    it.onBackPressedDispatcher.onBackPressed()
+                }
+                waitFor("Going back")
+                val controller = WcmpRepositoryProvider.getAppLockController(context)
+                controller.onProtectedAppsLeft(inFront = context.packageName)
+                if (wasElsewhere) controller.onProtectedAppsLeft(inFront = "launcher")
+                shadowOf(Looper.getMainLooper()).idle()
+                // Paused, but never stopped
+                scenario.moveToState(Lifecycle.State.STARTED)
+                scenario.onActivity {
+                    InstrumentationRegistry.getInstrumentation()
+                        .callActivityOnNewIntent(it, lockIntent("com.chat", "Messages"))
+                }
+                scenario.moveToState(Lifecycle.State.RESUMED)
+                photoIsDone.complete(Unit)
+                waitOffScreen { isSaved }
+                repeat(20) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    Thread.sleep(10)
+                }
+                assertEquals(!wasElsewhere, screen.isFinishing)
+                assertEquals(!wasElsewhere, lastStarted(screen)?.hasCategory(Intent.CATEGORY_HOME) == true)
+            }
+        }
+    }
+
     /**
      * Found on a virtual phone. Android 10 shows its PIN screen over ours, so ours coming back by
      * itself straight away does not mean that someone left. On newer phones it does.

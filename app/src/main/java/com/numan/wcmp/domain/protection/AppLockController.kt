@@ -10,8 +10,11 @@ import com.numan.wcmp.domain.evidence.EvidenceType
 import com.numan.wcmp.domain.evidence.PhotoProblem
 import com.numan.wcmp.domain.security.ForegroundApp
 import com.numan.wcmp.domain.security.SecuritySessionManager
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -22,8 +25,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 
 /** A locked app that is in front while its lock screen is not. */
 data class AwaitedLock(val packageName: String, val appName: String?)
@@ -52,6 +53,14 @@ class AppLockController(
 
     /** Someone opened a locked app and went to this one instead of answering. */
     val leftWhileAsked: SharedFlow<String> = _leftWhileAsked.asSharedFlow()
+
+    // Several can come before a busy screen looks at the first
+    private val _elsewhere = MutableSharedFlow<String>(
+        extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+
+    /** What came in front instead of a locked app, such as the home screen. Known before a slow phone says so. */
+    val elsewhere: SharedFlow<String> = _elsewhere.asSharedFlow()
 
     private val _awaitedLock = MutableStateFlow<AwaitedLock?>(null)
 
@@ -117,7 +126,10 @@ class AppLockController(
      */
     fun onProtectedAppsLeft(inFront: String?) {
         _awaitedLock.value = null
-        if (inFront != null && _state.value == AppLockState.LOCK_REQUIRED) _leftWhileAsked.tryEmit(inFront)
+        if (inFront != null) {
+            _elsewhere.tryEmit(inFront)
+            if (_state.value == AppLockState.LOCK_REQUIRED) _leftWhileAsked.tryEmit(inFront)
+        }
         for ((packageName, until) in unlockedUntil) {
             if (until != WHILE_OPEN) continue
             val delay = relockAfterMillis()
