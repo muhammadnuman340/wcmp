@@ -159,7 +159,11 @@ class MainActivity : FragmentActivity() {
                 onAsked = { askedAt = SystemClock.elapsedRealtime() }
             ).authenticate()
             when (result) {
-                AuthenticationResult.SUCCESS -> lock.unlock()
+                AuthenticationResult.SUCCESS -> {
+                    lock.unlock()
+                    // If the screen turns off for a moment, this screen may never hear that it was gone
+                    hasAsked = false
+                }
                 AuthenticationResult.CANCELLED -> prompt = LockPrompt.WAITING
                 AuthenticationResult.FAILED -> prompt = LockPrompt.NO_MATCH
                 AuthenticationResult.ERROR,

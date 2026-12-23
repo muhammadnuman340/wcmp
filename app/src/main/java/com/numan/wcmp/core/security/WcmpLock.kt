@@ -22,6 +22,7 @@ class WcmpLock(
         _isUnlocked.value = true
     }
 
+    /** Also called whenever the screen turns off, wherever WCMP is by then. */
     fun lock() {
         leftAt = null
         _isUnlocked.value = false
@@ -31,7 +32,10 @@ class WcmpLock(
         if (_isUnlocked.value) leftAt = now()
     }
 
-    /** A short trip away, such as allowing camera access in Android settings, does not lock WCMP again. */
+    /**
+     * A short trip away, such as allowing camera access in Android settings, does not lock WCMP again.
+     * Turning the screen off in the meantime does, see [lock].
+     */
     fun onReturn() {
         val left = leftAt ?: return
         leftAt = null

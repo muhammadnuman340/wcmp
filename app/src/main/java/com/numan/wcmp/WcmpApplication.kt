@@ -1,8 +1,14 @@
 package com.numan.wcmp
 
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
 import com.numan.wcmp.core.background.WcmpWorkManager
 import com.numan.wcmp.core.problems.Problems
+import com.numan.wcmp.core.security.DeviceAuth
 import com.numan.wcmp.core.security.evidence.PhotoStore
 import com.numan.wcmp.data.WcmpRepositoryProvider
 import com.numan.wcmp.data.local.preferences.WcmpPreferences
@@ -20,9 +26,23 @@ class WcmpApplication : Application() {
             CoroutineExceptionHandler { _, error -> Problems.note("Starting up", error) }
     )
 
+    private val screenOffReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            // Without a screen lock there is nothing to ask for
+            if (!DeviceAuth.hasScreenLock(context)) return
+            WcmpRepositoryProvider.wcmpLock.lock()
+            WcmpRepositoryProvider.getPhotoStore(context).forgetOpenPhotos()
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         val startedAt = System.currentTimeMillis()
+        // Here and not on a screen, because WCMP may be out of sight by then. For half a minute after
+        // leaving it, it would open again without asking
+        ContextCompat.registerReceiver(
+            this, screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         val security = WcmpRepositoryProvider.getSecurityRepository(this)
         // If even this can't be saved there is nowhere left to say so
         val noteScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, _ -> })

@@ -1,5 +1,6 @@
 package com.numan.wcmp.phonetest
 
+import android.os.Build
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.numan.wcmp.phonetest.Phone.asksForPin
@@ -24,7 +25,7 @@ import org.junit.runner.RunWith
 
 /**
  * The owner goes away, or the screen turns off, around the moment that the phone asks for the PIN.
- * They must always get another chance to enter it.
+ * They must always get another chance to enter it, and nothing may open without it.
  */
 @RunWith(AndroidJUnit4::class)
 class ComingBackTest {
@@ -44,6 +45,16 @@ class ComingBackTest {
         openNotes()
     }
 
+    /** Found here: for half a minute after leaving it, WCMP opened without asking. */
+    @Test
+    fun turningTheScreenOffLocksWcmpWhereverItIs() {
+        Phone.openWcmp()
+        home()
+        screenOffAndOn()
+        openWcmp()
+        answer("leaving WCMP and turning the screen off") { sees(text("Activity")) }
+    }
+
     @Test
     fun wcmpAsksAgainAfterTheScreenWasOff() = wcmp("the screen was off", ::screenOffAndOn)
 
@@ -58,8 +69,7 @@ class ComingBackTest {
         openNotes()
         SystemClock.sleep(wait)
         goAwayAndBack()
-        answer("$what, $wait ms after opening the notes")
-        waitUntil("the notes opening after the PIN") { seesSecret }
+        answer("$what, $wait ms after opening the notes") { seesSecret }
     }
 
     private fun wcmp(what: String, goAwayAndBack: () -> Unit) = moments.forEach { wait ->
@@ -69,19 +79,33 @@ class ComingBackTest {
         openWcmp()
         SystemClock.sleep(wait)
         goAwayAndBack()
-        answer("$what, $wait ms after opening WCMP")
-        waitUntil("WCMP opening after the PIN") { sees(text("Activity")) }
+        answer("$what, $wait ms after opening WCMP") { sees(text("Activity")) }
     }
 
-    /** By itself, or with the button that is there for it. */
-    private fun answer(what: String) {
+    /** Enters the PIN, which is asked by itself or after tapping the button that is there for it. */
+    private fun answer(what: String, isOpen: () -> Boolean) {
         if (!asksForPin(8)) {
+            if (isOpen()) fail("It opened without asking after $what")
             if (!sees(text("Unlock"))) fail("Neither the PIN nor the lock is there after $what")
             tap(text("Unlock"))
             if (!asksForPin(5)) fail("Locked out after $what")
             fact("Unlock had to be tapped after $what")
         }
         enterPin()
+        // Android 10 leaves a PIN screen behind when the screen turns off just as it opens. That one goes nowhere
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q && !opens(isOpen) && asksForPin()) {
+            fact("The PIN was asked twice after $what")
+            enterPin()
+        }
+        waitUntil("it opening with the PIN after $what") { isOpen() }
+    }
+
+    private fun opens(isOpen: () -> Boolean): Boolean {
+        repeat(20) {
+            if (isOpen()) return true
+            SystemClock.sleep(150)
+        }
+        return false
     }
 
     private fun screenOffAndOn() {

@@ -124,6 +124,42 @@ class LockedAppFlowTest {
         }
     }
 
+    private fun turnScreenOffAndOn() {
+        context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    /** Found on a virtual phone: coming back within 30 seconds never asked, even with the screen off in between. */
+    @Test
+    fun `turning the screen off locks WCMP that was left a moment ago`() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { lock.unlock() }
+            waitFor("Your apps are not locked")
+            scenario.moveToState(Lifecycle.State.CREATED)
+            assertTrue("Only a short trip away", lock.isUnlocked.value)
+
+            turnScreenOffAndOn()
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            waitFor("WCMP is locked")
+        }
+    }
+
+    /** A slow phone tells WCMP that it is out of sight when the screen is already on again. */
+    @Test
+    fun `turning the screen off and on quickly locks WCMP and asks again`() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { lock.unlock() }
+            waitFor("Your apps are not locked")
+            turnScreenOffAndOn()
+            waitFor("WCMP is locked")
+            scenario.moveToState(Lifecycle.State.CREATED)
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            compose.waitForIdle()
+            assertFalse(lock.isUnlocked.value)
+            compose.onNodeWithText("WCMP is locked").assertIsDisplayed()
+        }
+    }
+
     @Test
     fun `without a screen lock Home asks for one first`() {
         phoneHasScreenLock(false)
