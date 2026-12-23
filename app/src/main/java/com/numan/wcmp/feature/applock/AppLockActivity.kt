@@ -22,6 +22,7 @@ import com.numan.wcmp.core.access.PhoneAccess
 import com.numan.wcmp.core.apps.DeviceImageSource
 import com.numan.wcmp.core.evidence.AndroidCameraCaptureStrategy
 import com.numan.wcmp.core.evidence.CameraScreen
+import com.numan.wcmp.core.monitoring.follow
 import com.numan.wcmp.core.security.AndroidWcmpAuthenticator
 import com.numan.wcmp.core.security.DeviceAuth
 import com.numan.wcmp.core.security.secureWindow
@@ -74,6 +75,7 @@ class AppLockActivity : FragmentActivity() {
         if (!readTarget(intent)) return finish()
 
         val controller = WcmpRepositoryProvider.getAppLockController(applicationContext)
+        controller.follow(this)
         lifecycleScope.launch { controller.leftWhileAsked.collect(::onLeftPinScreen) }
 
         val images = DeviceImageSource(applicationContext, WcmpRepositoryProvider.getPhotoStore(this))

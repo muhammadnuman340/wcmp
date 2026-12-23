@@ -25,6 +25,9 @@ import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
+/** A locked app that is in front while its lock screen is not. */
+data class AwaitedLock(val packageName: String, val appName: String?)
+
 class AppLockController(
     private val policy: AppLockPolicy,
     private val securityRepository: SecurityRepository,
@@ -47,6 +50,14 @@ class AppLockController(
 
     /** Someone opened a locked app and went to this one instead of answering. */
     val leftWhileAsked: SharedFlow<String> = _leftWhileAsked.asSharedFlow()
+
+    private val _awaitedLock = MutableStateFlow<AwaitedLock?>(null)
+
+    /** Normally over in an instant, but Android can make the lock screen wait. */
+    val awaitedLock: StateFlow<AwaitedLock?> = _awaitedLock.asStateFlow()
+
+    @Volatile
+    private var isWcmpInFront = false
 
     private val sessionMutex = Mutex()
 
@@ -76,6 +87,7 @@ class AppLockController(
                     }
                     AppLockDecision.RequireAuthentication -> {
                         _state.value = AppLockState.LOCK_REQUIRED
+                        if (!isWcmpInFront) _awaitedLock.value = AwaitedLock(app.packageName, app.applicationName)
                         presenter.presentLockScreen(app.packageName, app.applicationName)
                     }
                     AppLockDecision.Ignore -> {
@@ -86,6 +98,12 @@ class AppLockController(
         }
     }
 
+    /** WCMP's own screens say so. They cover whatever is behind them. */
+    fun onWcmpInFront(isInFront: Boolean) {
+        isWcmpInFront = isInFront
+        if (isInFront) _awaitedLock.value = null
+    }
+
     /**
      * Something else is on the screen, so no unlocked app is open any more. That includes one that was
      * unlocked when the phone had already gone elsewhere: it was never seen being opened, or left.
@@ -93,6 +111,7 @@ class AppLockController(
      * @param inFront the app that is there now, or null when the screen turned off.
      */
     fun onProtectedAppsLeft(inFront: String?) {
+        _awaitedLock.value = null
         if (inFront != null && _state.value == AppLockState.LOCK_REQUIRED) _leftWhileAsked.tryEmit(inFront)
         for ((packageName, until) in unlockedUntil) {
             if (until != WHILE_OPEN) continue
@@ -104,6 +123,7 @@ class AppLockController(
 
     /** Every app asks again, whatever delay was chosen. Called when the screen turns off. */
     fun lockAll() {
+        _awaitedLock.value = null
         unlockedUntil.clear()
         _state.value = AppLockState.WAITING_FOR_PROTECTED_APP
     }
@@ -119,6 +139,7 @@ class AppLockController(
         if (result == AuthenticationResult.SUCCESS) {
             // Set before the lock screen closes. Otherwise the app coming back would be locked again.
             unlockedUntil[packageName] = WHILE_OPEN
+            _awaitedLock.value = null
             _state.value = AppLockState.UNLOCKED
             onUnlocked(packageName)
         }

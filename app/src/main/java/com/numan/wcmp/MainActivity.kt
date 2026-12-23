@@ -19,6 +19,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withResumed
 import com.numan.wcmp.core.access.PhoneAccess
 import com.numan.wcmp.core.evidence.CameraScreen
+import com.numan.wcmp.core.monitoring.follow
 import com.numan.wcmp.core.security.AndroidWcmpAuthenticator
 import com.numan.wcmp.core.security.DeviceAuth
 import com.numan.wcmp.core.security.secureWindow
@@ -53,6 +54,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         secureWindow()
         CameraScreen.add(this) // For the test photo in Settings
+        WcmpRepositoryProvider.getAppLockController(applicationContext).follow(this)
         enableEdgeToEdge()
         // Not again after the phone was turned sideways
         if (savedInstanceState == null) readRequest(intent)

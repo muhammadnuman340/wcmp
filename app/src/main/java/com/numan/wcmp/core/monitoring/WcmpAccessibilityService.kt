@@ -8,7 +8,12 @@ import android.content.IntentFilter
 import android.view.accessibility.AccessibilityEvent
 import android.view.inputmethod.InputMethodManager
 import androidx.core.content.ContextCompat
+import com.numan.wcmp.data.WcmpRepositoryProvider
 import com.numan.wcmp.feature.applock.AppLockActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /** Reports which app is on screen. Reads package names only, never window content. */
 class WcmpAccessibilityService : AccessibilityService() {
@@ -29,6 +34,8 @@ class WcmpAccessibilityService : AccessibilityService() {
         }
     }
     private var isReceiverRegistered = false
+    private var cover: LockCover? = null
+    private var coverScope: CoroutineScope? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -46,7 +53,15 @@ class WcmpAccessibilityService : AccessibilityService() {
             )
             isReceiverRegistered = true
         }
+        coverLockedApps()
         AccessibilityForegroundMonitor.onServiceConnected()
+    }
+
+    private fun coverLockedApps() {
+        val controller = WcmpRepositoryProvider.getAppLockController(applicationContext)
+        val cover = cover ?: LockCover(this).also { cover = it }
+        coverScope?.cancel()
+        coverScope = MainScope().also { it.launch { cover.follow(controller.awaitedLock) } }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -73,9 +88,9 @@ class WcmpAccessibilityService : AccessibilityService() {
         // covering this one would make it impossible to unlock anything
         if (className != null && PIN_SCREEN.containsMatchIn(className)) return true
 
-        // The lock screen sits on top of the protected app, so it must not end that app's session
+        // The lock screen and the cover sit on top of the protected app, so they must not end its session
         return packageName == this.packageName &&
-            className == AppLockActivity::class.java.name
+            (className == AppLockActivity::class.java.name || className == LockCover.CLASS_NAME)
     }
 
     override fun onInterrupt() = Unit
@@ -95,6 +110,8 @@ class WcmpAccessibilityService : AccessibilityService() {
             unregisterReceiver(screenReceiver)
             isReceiverRegistered = false
         }
+        coverScope?.cancel()
+        cover?.hide()
         AccessibilityForegroundMonitor.onServiceDisconnected()
     }
 

@@ -499,6 +499,35 @@ class LockedAppFlowTest {
         }
     }
 
+    /** Android 10 can make the lock screen wait. Until it is there, WCMP has to cover the app in another way. */
+    @Test
+    fun `an app waits for its lock screen until that has drawn itself`() {
+        val controller = WcmpRepositoryProvider.getAppLockController(context)
+        fun open() = controller.onProtectedAppAccessed(ForegroundApp("com.chat", "Messages"))
+        fun waits() = controller.awaitedLock.value?.packageName == "com.chat"
+        try {
+            open()
+            waitOffScreen { waits() }
+            ActivityScenario.launch<AppLockActivity>(lockIntent("com.chat", "Messages")).use { scenario ->
+                waitFor("Messages is locked")
+                waitOffScreen { !waits() }
+                open()
+                repeat(20) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    Thread.sleep(10)
+                }
+                assertFalse("The lock screen is there already", waits())
+
+                scenario.moveToState(Lifecycle.State.STARTED)
+                open()
+                waitOffScreen { waits() }
+            }
+        } finally {
+            controller.lockAll()
+        }
+        assertFalse(waits())
+    }
+
     /** Android refuses the camera once no screen of WCMP is showing. */
     @Test
     fun `the lock screen stays until the camera is done with someone who gives up`() {

@@ -7,6 +7,7 @@ import com.numan.wcmp.domain.evidence.EvidenceCaptureResult
 import com.numan.wcmp.domain.protection.AppLockController
 import com.numan.wcmp.domain.protection.AppLockPresenter
 import com.numan.wcmp.domain.protection.AuthenticationResult
+import com.numan.wcmp.domain.protection.AwaitedLock
 import com.numan.wcmp.domain.protection.DefaultAppLockPolicy
 import com.numan.wcmp.feature.protectedapps.model.ProtectedApp
 import kotlinx.coroutines.CoroutineScope
@@ -136,6 +137,35 @@ class LockBypassTest {
         assertTrue(engine.isCovered("chat"))
         monitor.open("chat")
         assertEquals(listOf("chat", "chat"), lockScreens)
+    }
+
+    /** Found on a virtual phone: Android 10 made the lock screen wait, and the app could be read until then. */
+    @Test
+    fun `it is known which app still waits for its lock screen`() {
+        fun awaited() = controller.awaitedLock.value?.packageName
+        lockChat()
+        monitor.open("notes")
+        assertEquals(null, awaited())
+        monitor.open("chat")
+        assertEquals(AwaitedLock("chat", "Messages"), controller.awaitedLock.value)
+        controller.onWcmpInFront(true)
+        assertEquals("The lock screen is there", null, awaited())
+        monitor.open("chat")
+        assertEquals("Another window of the same app, behind the lock screen", null, awaited())
+        controller.onWcmpInFront(false)
+
+        listOf<Pair<String, () -> Unit>>(
+            "They went elsewhere" to { monitor.open("launcher") },
+            "The screen turned off" to { monitor.screenOff.tryEmit(Unit); Unit },
+            "They were let in" to {
+                controller.onAuthenticationCompleted("chat", AuthenticationResult.SUCCESS); Unit
+            }
+        ).forEach { (why, happens) ->
+            monitor.open("chat")
+            assertEquals("chat", awaited())
+            happens()
+            assertEquals(why, null, awaited())
+        }
     }
 
     /** Android 10's own PIN screen doesn't say that someone pressed Home on it. */
