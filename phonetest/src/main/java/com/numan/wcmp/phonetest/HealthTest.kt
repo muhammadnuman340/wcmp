@@ -189,7 +189,10 @@ class HealthTest {
                 follow(line.button, line.page)
                 names.any { line.part.substringBefore('/') in it }
             }
-            if (!hasAdmin) scrollTo(text("No device admin apps"))
+            if (!hasAdmin) {
+                openHealthCheck()
+                scrollTo(text("No device admin apps"))
+            }
             if (hidden.isNotEmpty()) Phone.fail("WCMP can't name ${hidden.map { it.part }}")
         } finally {
             setAccess(true)
