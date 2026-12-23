@@ -51,10 +51,12 @@ class HealthTest {
         return lines.dropWhile { it != title }.drop(1).take(2)
     }
 
-    /** Taps a line that leads to one of Android's own pages, and says which page that is. */
-    private fun follow(button: String) {
+    /** Taps a line that leads to one of Android's own pages, and checks that it is the right one. */
+    private fun follow(button: String, page: String) {
         scrollTo(text(button)).click()
-        waitUntil("$button leaving WCMP", 15) { front().let { it.isNotEmpty() && Phone.WCMP !in it } }
+        waitUntil("$button opening $page", 15) { Regex(page) in front() }
+        // Android 14 opens some pages in steps, and the last step would come back over what is next
+        SystemClock.sleep(2500)
         fact("$button: ${front()}")
         home()
     }
@@ -80,7 +82,7 @@ class HealthTest {
         try {
             openHealthCheck()
             scrollTo(text("Battery use is set to Restricted"))
-            follow("Open App info")
+            follow("Open App info", "InstalledAppDetails|AppInfo|Spa")
         } finally {
             shell("cmd appops set ${Phone.WCMP} RUN_ANY_IN_BACKGROUND allow")
         }
@@ -144,6 +146,9 @@ class HealthTest {
         scrollTo(text("WCMP can see which app opens"))
     }
 
+    /** A line of the health check about [part] of another app, and the page its button opens. */
+    private class Line(val part: String?, val title: String, val button: String, val page: String)
+
     /** With apps that came with the phone, because Android hides most of those from other apps. */
     @Test
     fun otherAppsWithAccessAreNamed() {
@@ -154,29 +159,38 @@ class HealthTest {
         val reader = parts("services", "android.accessibilityservice.AccessibilityService")
             .firstOrNull { "accessibilitymenu" in it || "SelectToSpeak" in it }
         val listener = parts("services", "android.service.notification.NotificationListenerService").firstOrNull()
-        val admin = parts("receivers", "android.app.action.DEVICE_ADMIN_ENABLED").firstOrNull()
+        val admin = parts("receivers", "android.app.action.DEVICE_ADMIN_ENABLED")
+            // Others give it up again when they have no use for it
+            .let { all -> all.firstOrNull { "com.google.android.gms" in it } ?: all.firstOrNull() }
         setUpWcmp()
         if (reader != null) setAccess(true, alsoFor = reader)
         if (listener != null) shell("cmd notification allow_listener $listener")
         if (admin != null) fact("Making $admin a device admin: " + shell("dpm set-active-admin $admin"))
+        // What Android itself says, since that is what WCMP has to agree with
+        val dump = shell("dumpsys device_policy").substringAfter("Enabled Device Admins", "nothing found").lines().take(40)
+        val admins = dump.mapNotNull { Regex("""^\s+(\S+/\S+):$""").find(it)?.groupValues?.get(1) }
+        fact("Device admins according to Android: " + admins.ifEmpty { dump.take(4) })
+        val hasAdmin = admins.isNotEmpty()
         try {
-            openHealthCheck()
             val hidden = listOf(
-                Triple(reader, "Can read your screen and tap for you", "Open Accessibility settings"),
-                Triple(listener, "Can read your notifications", "Open notification access"),
-                Triple(admin, "Device admin apps", "Open Security settings")
-            ).filter { (part, title, button) ->
-                if (part == null) {
-                    fact("$title: this phone has no app for that")
+                Line(reader, "Can read your screen and tap for you", "Open Accessibility settings", "AccessibilitySettings"),
+                Line(listener, "Can read your notifications", "Open notification access", "NotificationAccessSettings"),
+                Line(
+                    admin.takeIf { hasAdmin }, "Device admin apps", "Open Security settings", "Security|SafetyCenter"
+                )
+            ).filter { line ->
+                if (line.part == null) {
+                    fact("${line.title}: this phone has no app for that")
                     return@filter false
                 }
                 openHealthCheck()
-                val names = textsBelow(title)
-                fact("$title: $part is shown as $names")
-                follow(button)
-                names.any { part.substringBefore('/') in it }
+                val names = textsBelow(line.title)
+                fact("${line.title}: ${line.part} is shown as $names")
+                follow(line.button, line.page)
+                names.any { line.part.substringBefore('/') in it }
             }
-            if (hidden.isNotEmpty()) Phone.fail("WCMP can't name ${hidden.map { it.first }}")
+            if (!hasAdmin) scrollTo(text("No device admin apps"))
+            if (hidden.isNotEmpty()) Phone.fail("WCMP can't name ${hidden.map { it.part }}")
         } finally {
             setAccess(true)
         }
@@ -206,7 +220,7 @@ class HealthTest {
             scrollTo(text("This phone has no screen lock"))
             check()
             openHealthCheck()
-            follow("Set a screen lock")
+            follow("Set a screen lock", "Security|SafetyCenter")
         } finally {
             home()
             fact("Setting it again: " + shell("locksettings set-pin ${Phone.PIN}"))
@@ -220,10 +234,10 @@ class HealthTest {
     fun thePhoneButtonsOpenTheirPages() {
         setUpWcmp()
         openHealthCheck()
-        follow("Open Developer options")
+        follow("Open Developer options", "Development")
         openHealthCheck()
         // Only there when the update is old
-        if (runCatching { scrollTo(text("Open About phone")) }.isSuccess) follow("Open About phone")
+        if (runCatching { scrollTo(text("Open About phone")) }.isSuccess) follow("Open About phone", "DeviceInfo")
         else fact("Open About phone: not shown, because the update is new")
     }
 }

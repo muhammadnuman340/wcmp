@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
+import android.content.pm.ServiceInfo
 import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
 import com.numan.wcmp.core.monitoring.WcmpAccessibilityService
@@ -95,6 +96,33 @@ class PhoneReaderTest {
         } finally {
             Problems.keepWith { _, _ -> }
         }
+    }
+
+    /** Found on virtual phones: Android's own accessibility menu has no name, but its service does. */
+    @Test
+    fun `an app without a name is called what its service is called`() {
+        val menu = ApplicationInfo().apply {
+            packageName = "com.menu"
+            flags = ApplicationInfo.FLAG_SYSTEM
+        }
+        shadowOf(context.packageManager).installPackage(
+            PackageInfo().apply {
+                packageName = "com.menu"
+                applicationInfo = menu
+                services = arrayOf(
+                    ServiceInfo().apply {
+                        packageName = "com.menu"
+                        name = "com.menu.Service"
+                        nonLocalizedLabel = "Accessibility Menu"
+                        applicationInfo = menu
+                    }
+                )
+            }
+        )
+        Settings.Secure.putString(
+            resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, "com.menu/.Service:com.menu/.Gone"
+        )
+        assertEquals(listOf(SpecialApp("Accessibility Menu", true)), read().screenReaders)
     }
 
     @Test

@@ -51,6 +51,8 @@ data class PhoneReadings(
 /** Reads the phone's settings. None of these need a permission. */
 class PhoneReader(private val context: Context) {
 
+    private val packages = context.packageManager
+
     fun read() = PhoneReadings(
         hasScreenLock = DeviceAuth.hasScreenLock(context),
         isAccessAllowed = PhoneAccess.isAccessibilityAllowed(context),
@@ -59,7 +61,7 @@ class PhoneReader(private val context: Context) {
         },
         canUseCamera = PhoneAccess.canUseCamera(context),
         canNotify = WcmpNotifications(context).areAllowed(),
-        settingsPackage = Intent(Settings.ACTION_SETTINGS).resolveActivity(context.packageManager)?.packageName
+        settingsPackage = Intent(Settings.ACTION_SETTINGS).resolveActivity(packages)?.packageName
             // Android itself, when it would ask which app to use
             ?.takeIf { it != "android" }
             ?: "com.android.settings",
@@ -68,12 +70,14 @@ class PhoneReader(private val context: Context) {
         },
         securityUpdate = parseSecurityUpdate(Build.VERSION.SECURITY_PATCH),
         screenReaders = ask("apps with Accessibility access") {
-            apps(
+            val services =
                 Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
                     .orEmpty()
                     .split(':')
-                    .mapNotNull { ComponentName.unflattenFromString(it)?.packageName }
-            )
+                    .mapNotNull { ComponentName.unflattenFromString(it) }
+            apps(services.map { it.packageName }) { app ->
+                packages.getServiceInfo(services.first { it.packageName == app }, 0).loadLabel(packages)
+            }
         },
         notificationReaders = ask("apps that read notifications") {
             apps(NotificationManagerCompat.getEnabledListenerPackages(context))
@@ -92,17 +96,25 @@ class PhoneReader(private val context: Context) {
         null
     }
 
-    /** Apps the owner added come first, since those are the ones to recognise. */
-    private fun apps(packageNames: Collection<String>): List<SpecialApp> = packageNames
+    /**
+     * Apps the owner added come first, since those are the ones to recognise.
+     *
+     * @param otherName what to call an app that has no name of its own, as some parts of Android don't.
+     */
+    private fun apps(
+        packageNames: Collection<String>,
+        otherName: (packageName: String) -> CharSequence = { it }
+    ): List<SpecialApp> = packageNames
         .distinct()
         .filter { it != context.packageName }
-        .map(::describe)
+        .map { describe(it, otherName) }
         .sortedWith(compareBy({ it.isBuiltIn }, { it.name.lowercase() }))
 
-    private fun describe(packageName: String): SpecialApp = try {
-        val app = context.packageManager.getApplicationInfo(packageName, 0)
+    private fun describe(packageName: String, otherName: (String) -> CharSequence): SpecialApp = try {
+        val app = packages.getApplicationInfo(packageName, 0)
+        val hasName = app.labelRes != 0 || app.nonLocalizedLabel != null
         SpecialApp(
-            name = context.packageManager.getApplicationLabel(app).toString(),
+            name = (if (hasName) packages.getApplicationLabel(app) else otherName(packageName)).toString(),
             isBuiltIn = app.flags and ApplicationInfo.FLAG_SYSTEM != 0
         )
     } catch (_: PackageManager.NameNotFoundException) {

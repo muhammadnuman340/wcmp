@@ -106,14 +106,14 @@ object PhoneAccess {
     )
 
     private fun open(context: Context, intent: Intent) {
+        // Without clearing it, Android can bring back the page that Settings was last on instead
+        val fresh = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
         try {
-            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(intent.addFlags(fresh))
         } catch (e: RuntimeException) {
             // Some phones lack the exact page, or keep it to themselves. Open the main settings instead
             if (e !is ActivityNotFoundException && e !is SecurityException) throw e
-            context.startActivity(
-                Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
+            context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(fresh))
         }
     }
 }
