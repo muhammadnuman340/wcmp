@@ -124,6 +124,19 @@ class LockBypassTest {
         assertEquals(listOf("chat", "chat"), lockScreens)
     }
 
+    /** Found on a virtual phone: the home screen had taken over while the PIN was still on the screen. */
+    @Test
+    fun `an app that was unlocked out of sight asks the next time`() {
+        lockChat()
+        monitor.open("chat")
+        monitor.open("launcher")
+        controller.onAuthenticationCompleted("chat", AuthenticationResult.SUCCESS)
+        monitor.open("launcher")
+        assertTrue(engine.isCovered("chat"))
+        monitor.open("chat")
+        assertEquals(listOf("chat", "chat"), lockScreens)
+    }
+
     private fun unlockThenLeave() {
         lockChat()
         monitor.open("chat")

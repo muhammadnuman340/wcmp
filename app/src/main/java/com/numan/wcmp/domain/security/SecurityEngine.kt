@@ -183,11 +183,8 @@ class SecurityEngine(
     }
 
     private fun endActiveProtectedSession() {
-        val prevSession = currentProtectedSessionPackage
+        appLockController?.onProtectedAppsLeft()
+        if (currentProtectedSessionPackage != null) sessionManager?.endSession()
         currentProtectedSessionPackage = null
-        if (prevSession != null) {
-            appLockController?.onProtectedAppLeft(prevSession)
-            sessionManager?.endSession()
-        }
     }
 }

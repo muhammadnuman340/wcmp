@@ -78,11 +78,17 @@ class AppLockController(
         }
     }
 
-    fun onProtectedAppLeft(packageName: String) {
-        if (unlockedUntil[packageName] != WHILE_OPEN) return
-        val delay = relockAfterMillis()
-        if (delay > 0) unlockedUntil[packageName] = now() + delay else unlockedUntil.remove(packageName)
-        _state.value = AppLockState.WAITING_FOR_PROTECTED_APP
+    /**
+     * Something else is on the screen, so no unlocked app is open any more. That includes one that was
+     * unlocked when the phone had already gone elsewhere: it was never seen being opened, or left.
+     */
+    fun onProtectedAppsLeft() {
+        for ((packageName, until) in unlockedUntil) {
+            if (until != WHILE_OPEN) continue
+            val delay = relockAfterMillis()
+            if (delay > 0) unlockedUntil[packageName] = now() + delay else unlockedUntil.remove(packageName)
+            _state.value = AppLockState.WAITING_FOR_PROTECTED_APP
+        }
     }
 
     /** Every app asks again, whatever delay was chosen. Called when the screen turns off. */

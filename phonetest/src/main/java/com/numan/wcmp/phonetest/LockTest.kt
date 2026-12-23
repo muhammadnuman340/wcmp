@@ -159,7 +159,12 @@ class LockTest {
         assertCovered("giving up and opening it again", forSeconds = 7)
         assertTrue("The lock went away by itself. In front: ${front()}", asksForPin(3) || sees(text("Unlock")))
         enterPin()
-        waitUntil("the notes opening after the PIN") { seesSecret }
+        waitUntil("the notes or the home screen opening after the PIN") { seesSecret || "auncher" in front() }
+        if (seesSecret) return
+        // The lock was just on its way to the home screen when the notes were opened again
+        fact("Opened again while the lock was leaving, the PIN led to the home screen")
+        openNotes()
+        assertCovered("a PIN that led to the home screen")
     }
 
     /** Found here: a PIN that was entered while the lock was hidden opened the app much later. */
