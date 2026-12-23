@@ -29,6 +29,8 @@
 - **Biometrics**: Locked apps and WCMP itself ask for BiometricPrompt or the device credential. Android is asked directly, only while the phone is unlocked and in use, and the question is closed when the phone is put away.
 - **WCMP's own lock**: Locks at once when the screen turns off, wherever WCMP is by then, and half a minute after WCMP was left.
 - **Locked apps**: Only the app in front can be unlocked. One that is unlocked while something else is already on the screen asks the next time. Android 10 and 11 hold the lock screen back for up to five seconds after Home was pressed. Until it opens, WCMP covers the app itself, never over the phone's own lock screen. Without a lock screen after six seconds it goes to the home screen and notes that under Problems.
+- **Pause**: The owner can pause locking until the screen turns off, for 15 minutes or for an hour, behind WCMP's own lock. It ends by itself, by a clock that nobody can turn back, and when WCMP is stopped. Each pause is in Activity as a gap.
+- **Wrong tries at the phone's own lock**: Off until the owner makes WCMP a device admin app on Android's page. It asks for `watch-login` only. A single slip that is followed by an unlock within a minute isn't kept. After two wrong tries, or as many as the owner chooses, a screen that says so covers the lock for a moment and takes a photo.
 - **Tamper Detection**: A photo that was changed or is missing is shown as unreadable, never as a partial picture. A photo whose key the phone does not give is reported as that, not as damaged.
 
 ## 5. Privacy Summary
@@ -37,13 +39,15 @@
 - **Screenshots**: Blocked via `FLAG_SECURE` on sensitive activities and every screen of WCMP itself.
 - **Backups**: Explicitly disabled (`android:allowBackup="false"`).
 - **Logging**: Production source has been scrubbed of all `Log.d` and stack trace leakage.
-- **Health check**: Reads settings that need no permission, when the owner opens it. The readings are shown and never saved. It gives no score, and says what WCMP can't see.
+- **Health check**: Reads settings when the owner opens it. None needs a permission that Android would ask the owner about. The readings are shown and never saved. It gives no score, and says what WCMP can't see.
 - **Seeing other apps**: The manifest asks to see home screens, apps with an accessibility service, apps that read notifications and device admin apps, to name them. This needs no permission.
+- **Search**: Works on the phone, over what Activity and Watch my phone already hold. A saved search keeps only what was filled in and when it was last opened.
 
 ## 6. Automated Test Results
-- **JVM Unit Tests**: 288 passed, on Android 15 and, where it behaves differently, on Android 10. They cover the question for the PIN and everything that can come between, the health check, encryption, the photo key when the key store fails, gaps in protection, notifications, the lock, its cover and the ways around it, Watch my phone, the database upgrade from version 6, the app list, the activity log, the real screens, and a picture of every screen.
+- **JVM Unit Tests**: 361 passed, on Android 15 and, where it behaves differently, on Android 10. They cover search and saved searches, wrong tries at the phone's own lock and after how many a photo is taken, weeks with more tries than usual, pausing, the offer to lock new apps, the question for the PIN and everything that can come between, the health check, encryption, the photo key when the key store fails, gaps in protection, notifications, the lock, its cover and the ways around it, Watch my phone, the database upgrade from version 6, the app list, the activity log, the real screens, and a picture of every screen.
 
 - **Virtual phones**: `.github/workflows/virtual-phone.yml` installs the release build on Android 10, 14 and 16 and uses it like a person would: 43 checks on each. They cover first use, locking and unlocking with the PIN, wrong PINs, Back, Home, switching apps, the list of recent apps, the screen turning off or Home being pressed around the moment that the PIN is asked, photos, notifications, Watch my phone, locking Settings, the health check, turning the access off, a force stop, a restart and an update. See section 9. On 23 December 2026 all 43 passed on each of the three (run 51310254480).
+- **Not run yet**: The checks for search, pausing, wrong PINs on the phone's own lock, new apps, the charger, the restart in a report and Advanced Protection are written (`SearchTest`, `PauseTest`, `PhoneLockTest`, `ChangesTest`, `RestartTest` and one in `HealthTest`), but no virtual phone has run them. Those features are only covered by unit tests so far.
 
 ## 7. Build Results
 - **Debug**: `assembleDebug` builds successfully.
@@ -55,7 +59,7 @@
 ## 9. Hardware Verification Status
 - **Physical Device**: NOT VERIFIED
 - **Virtual phones**: VERIFIED on Android 10, 14 and 16 (Google images, PIN only, simulated camera).
-- **What they cannot show**: a real fingerprint or face, a real camera, and phone makers' own battery saving. The tests also switch the Accessibility access on with a command, not through Android's own page.
+- **What they cannot show**: a real fingerprint or face, a real camera, and phone makers' own battery saving. The tests also switch the Accessibility access on with a command, not through Android's own page. A SIM card can't be taken out of them.
 - **Seen on them**: The first photo can fail with "The camera took too long" while the phone is very busy. The entry is saved and says so.
 - **Seen on them**: A force stop makes Android take the Accessibility access away on all three versions. The owner has to switch it on again.
 - **Seen on them**: Android 14 can lose one PIN when Home is pressed in the instant that the question opens. WCMP can't close what Android leaves behind, only wait for it and ask again.
@@ -65,6 +69,9 @@
 ## 10. Known Limitations
 - **Room Migrations**: Due to missing historical `.json` schema exports for versions 1, 2, 3, and 4, automated SQLite SQLite migration assertions using `MigrationTestHelper` cannot be fully executed.
 - **List of recent apps**: Android shows a small picture of each app's last screen there, also of a locked one. Seen on all three versions. Only the app itself can hide it, and some have a setting for that.
+- **Wrong tries at the phone's own lock**: Android reports PINs, patterns and passwords, not fingers or faces. It reports nothing before the first unlock after a restart. The photo needs Accessibility access to be on, because only then may WCMP open a screen by itself. Phone makers can still refuse it, and then the entry says so. An unlock by finger or face is only noted while the access is on.
+- **SIM card**: An eSIM that is switched off looks the same as a card that was taken out, and the report says both. Some phones say nothing about a card while airplane mode is on.
+- **Advanced Protection on Android 17**: Takes Accessibility access away from apps like this one, so App Lock can't work next to it. The health check says so. Read in Google's announcements, not tested, because the build still targets Android 16.
 - **Hardware Abstractions**: The camera, fingerprint and face readers, and battery saving by phone makers require physical device testing.
 
 ## 11. Manual QA Checklist
@@ -87,10 +94,38 @@ Automated tests cover the lock logic and draw every screen, but not real fingerp
 - [ ] (virtual) Restart the phone and open a locked app straight away: it asks.
 - [ ] Set Lock again to 1 minute. Coming back within a minute does not ask, coming back later does, and turning the screen off always does.
 
+### Pause
+- [ ] Pause for 15 minutes: a locked app opens without asking. Lock now: it asks again.
+- [ ] Pause for 15 minutes, open a locked app and leave it open: when the time is over, the lock covers it.
+- [ ] Pause until the screen turns off, and turn the screen off and on: a locked app asks again.
+
+### Wrong tries at the phone's lock
+- [ ] Settings, Wrong tries: WCMP explains it first, then Android's page opens. After agreeing, the switch is on.
+- [ ] Enter one wrong PIN and then the right one: nothing in Activity.
+- [ ] Enter three wrong PINs: from the second one a screen says "That didn't unlock the phone", and the phone's lock comes back by itself. Activity has one entry with 3 tries, a photo and the time of the unlock after that.
+- [ ] The phone's emergency call can still be reached from its lock, right after the photo.
+- [ ] Try a wrong finger five times, then the PIN: the wrong fingers are not in Activity, as the explanation says.
+- [ ] Switch it off in Settings: wrong PINs are no longer noted, and WCMP can be uninstalled.
+
+- [ ] Settings, Photos, Take it after: choose 1 wrong try. One wrong PIN on the phone's lock now takes a photo, and stays in Activity even if the right one follows. Choose 2 again.
+
+### More than usual
+- [ ] After three weeks of use: a week with at least three failed tries, and twice as many as before, says "More than usual" on Home.
+- [ ] Tap the week on Home: it opens as a report. "Last 30 days" is one tap away, there and under Activity, Reports.
+
+### Search
+- [ ] Search for an app, a day and "photo". Everything that is found fits, and tapping it opens the entry or the report.
+- [ ] Save a search, cause something that it finds, and look in Activity: it says "1 new". Open it: the mark goes away.
+
+### New apps
+- [ ] Switch it on, install an app from the Play Store: a quiet notification offers to lock it. Tap Lock it, open the app: it asks.
+- [ ] Update an app: no notification.
+
 ### Watch my phone
 - [ ] Turn it on, turn the screen off, unlock the phone, open two apps, then open WCMP. The report shows the unlock and both apps with sensible times.
 - [ ] (virtual) Open a locked app without unlocking it. The report says it stayed locked.
 - [ ] Restart the phone while watching. It still says it is watching, and notes what comes after.
+- [ ] While watching, unplug the charger, take the SIM card out and put it back, install an app and restart the phone. All of it is in the report, once, with sensible times. Airplane mode on and off is not.
 - [ ] Turn Accessibility access off while watching. Home says watching is paused.
 - [ ] Add the quick settings button in Settings and start watching with it.
 - [ ] Leave it on overnight and check the battery use in Android settings.
@@ -103,7 +138,7 @@ Automated tests cover the lock logic and draw every screen, but not real fingerp
 - [ ] Leave the phone alone overnight, then look for "Android wasn't running it".
 
 ### Notifications
-- [ ] Switch both on. Android asks for permission once.
+- [ ] Switch all three on. Android asks for permission once.
 - [ ] Say no: Settings shows "Android is blocking these", and tapping it asks again or opens Android settings.
 - [ ] Fail an unlock: a silent notification appears. Tapping it asks to unlock WCMP, then opens Activity, and it is gone.
 - [ ] Turn WCMP's access off: "Your apps aren't locked" appears, and goes when the access is back.
