@@ -26,7 +26,9 @@
 - **Gaps in protection**: Each time locked apps stop being locked is recorded, with cause, start and end. After a force stop WCMP can only say when it was last seen working. The phone being off is not counted.
 - **Errors**: Kept on the phone, at most 50, and shown in Settings when there are any.
 - **Order**: A failed try is saved first, with its own time. Its photo, or the reason there is none, is added after.
-- **Biometrics**: Locked apps and WCMP itself ask for BiometricPrompt or the device credential.
+- **Biometrics**: Locked apps and WCMP itself ask for BiometricPrompt or the device credential. Android is asked directly, only while the phone is unlocked and in use, and the question is closed when the phone is put away.
+- **WCMP's own lock**: Locks at once when the screen turns off, wherever WCMP is by then, and half a minute after WCMP was left.
+- **Locked apps**: Only the app in front can be unlocked. One that is unlocked while something else is already on the screen asks the next time. Android 10 and 11 hold the lock screen back for up to five seconds after Home was pressed. Until it opens, WCMP covers the app itself, never over the phone's own lock screen. Without a lock screen after six seconds it goes to the home screen and notes that under Problems.
 - **Tamper Detection**: A photo that was changed or is missing is shown as unreadable, never as a partial picture. A photo whose key the phone does not give is reported as that, not as damaged.
 
 ## 5. Privacy Summary
@@ -39,9 +41,9 @@
 - **Seeing other apps**: The manifest asks to see home screens, apps with an accessibility service, apps that read notifications and device admin apps, to name them. This needs no permission.
 
 ## 6. Automated Test Results
-- **JVM Unit Tests**: 236 passed. They cover the health check, encryption, the photo key when the key store fails, gaps in protection, notifications, the lock and the ways around it, Watch my phone, the database upgrade from version 6, the app list, the activity log, the real screens, and a picture of every screen.
+- **JVM Unit Tests**: 288 passed, on Android 15 and, where it behaves differently, on Android 10. They cover the question for the PIN and everything that can come between, the health check, encryption, the photo key when the key store fails, gaps in protection, notifications, the lock, its cover and the ways around it, Watch my phone, the database upgrade from version 6, the app list, the activity log, the real screens, and a picture of every screen.
 
-- **Virtual phones**: `.github/workflows/virtual-phone.yml` installs the release build on Android 10, 14 and 16 and uses it like a person would: 29 checks on each. They cover first use, locking and unlocking with the PIN, wrong PINs, Back, Home, switching apps, the screen turning off, photos, notifications, Watch my phone, locking Settings, turning the access off, a force stop, a restart and an update. See section 9. All passed on 23 December 2026, before the health check was added. Three checks for the health check are written and have not run yet.
+- **Virtual phones**: `.github/workflows/virtual-phone.yml` installs the release build on Android 10, 14 and 16 and uses it like a person would: 43 checks on each. They cover first use, locking and unlocking with the PIN, wrong PINs, Back, Home, switching apps, the list of recent apps, the screen turning off or Home being pressed around the moment that the PIN is asked, photos, notifications, Watch my phone, locking Settings, the health check, turning the access off, a force stop, a restart and an update. See section 9. On 23 December 2026 all 43 passed on each of the three (run 51310254480).
 
 ## 7. Build Results
 - **Debug**: `assembleDebug` builds successfully.
@@ -56,9 +58,13 @@
 - **What they cannot show**: a real fingerprint or face, a real camera, and phone makers' own battery saving. The tests also switch the Accessibility access on with a command, not through Android's own page.
 - **Seen on them**: The first photo can fail with "The camera took too long" while the phone is very busy. The entry is saved and says so.
 - **Seen on them**: A force stop makes Android take the Accessibility access away on all three versions. The owner has to switch it on again.
+- **Seen on them**: Android 14 can lose one PIN when Home is pressed in the instant that the question opens. WCMP can't close what Android leaves behind, only wait for it and ask again.
+- **Seen on them**: A locked app that comes back through the list of recent apps could be read for 0.2 to 0.6 seconds before the lock screen or the cover was there.
+- **Found by them and fixed**: The lock screen could stop asking for the PIN. For half a minute after leaving it, WCMP opened without asking, even when the screen had been off. An app that was unlocked after the home screen had taken over stayed open. The question could be on top of the phone's own lock screen. Android 10 lost PINs when the screen turned off or Home was pressed around the question. On Android 10 a locked app that came back through the list of recent apps could be read for some seconds.
 
 ## 10. Known Limitations
 - **Room Migrations**: Due to missing historical `.json` schema exports for versions 1, 2, 3, and 4, automated SQLite SQLite migration assertions using `MigrationTestHelper` cannot be fully executed.
+- **List of recent apps**: Android shows a small picture of each app's last screen there, also of a locked one. Seen on all three versions. Only the app itself can hide it, and some have a setting for that.
 - **Hardware Abstractions**: The camera, fingerprint and face readers, and battery saving by phone makers require physical device testing.
 
 ## 11. Manual QA Checklist
@@ -73,8 +79,10 @@ Automated tests cover the lock logic and draw every screen, but not real fingerp
 - [ ] A locked app shows the lock screen before its content can be read.
 - [ ] The right fingerprint opens it, and it does not ask again while it stays open.
 - [ ] Back, Home and the back gesture never reveal the app.
-- [ ] (virtual) Open a locked app, go to recent apps, switch back: still locked.
+- [ ] (virtual) Open a locked app, press Home, and come back quickly through the recent apps: it is locked or covered within a second.
 - [ ] (virtual) Unlock an app, turn the screen off and on: locked again.
+- [ ] With a lock screen of WCMP showing, turn the screen off and on, and wait five seconds before you unlock the phone. WCMP asks after that, not before, and opens with one fingerprint or PIN.
+- [ ] (virtual) Leave WCMP with Home, turn the screen off and on, and open WCMP again straight away: it asks.
 - [ ] (virtual) With Settings locked, opening Android settings asks first.
 - [ ] (virtual) Restart the phone and open a locked app straight away: it asks.
 - [ ] Set Lock again to 1 minute. Coming back within a minute does not ask, coming back later does, and turning the screen off always does.
@@ -104,10 +112,10 @@ Automated tests cover the lock logic and draw every screen, but not real fingerp
 - [ ] After all tests, look in Settings under About. If Problems is there, open it, copy the text and send it.
 
 ### Health check
-- [ ] Open it from Home and from Settings. Each line matches this phone's own settings.
-- [ ] Tap a line with a green label: the right Android page opens. Change the setting, come back: the line has changed.
-- [ ] Check the saved photos. All of them open.
-- [ ] "Other apps with special access" names the apps that Android's own lists show.
+- [ ] (virtual) Open it from Home and from Settings. Each line matches this phone's own settings.
+- [ ] (virtual) Tap a line with a green label: the right Android page opens. Change the setting, come back: the line has changed.
+- [ ] (virtual) Check the saved photos. All of them open.
+- [ ] (virtual) "Other apps with special access" names the apps that Android's own lists show.
 
 ### Photos
 - [ ] Save a copy of a photo. It appears in the gallery, in the WCMP folder.
