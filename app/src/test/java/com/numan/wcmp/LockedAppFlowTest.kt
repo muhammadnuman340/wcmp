@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
+import android.hardware.biometrics.BiometricManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
@@ -28,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -47,12 +49,14 @@ import com.numan.wcmp.feature.vault.model.VaultCategory
 import com.numan.wcmp.feature.vault.model.VaultEvidence
 import com.numan.wcmp.feature.vault.model.VaultEvidenceType
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -64,7 +68,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowBiometricManager
 import org.robolectric.util.ReflectionHelpers
+import java.util.concurrent.TimeUnit
 
 /** Opens the real activities. */
 @RunWith(RobolectricTestRunner::class)
@@ -642,6 +649,41 @@ class LockedAppFlowTest {
         } finally {
             use(null)
         }
+    }
+
+    /** The phone can lose a question without saying so. Nobody may be locked out because of that. */
+    @Test
+    fun `Unlock brings a new question when the last one was lost`() {
+        Shadow.extract<ShadowBiometricManager>(context.getSystemService(BiometricManager::class.java))
+            .setCanAuthenticate(true)
+
+        fun <A : FragmentActivity> check(scenario: ActivityScenario<A>, title: String) {
+            fun question(): Job {
+                lateinit var job: Job
+                scenario.onActivity { job = ReflectionHelpers.getField(it, "authJob") }
+                return job
+            }
+
+            fun tapUnlock() {
+                compose.onNodeWithText("Unlock").performClick()
+                compose.waitForIdle()
+                shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+            }
+            waitFor(title)
+            shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+            val first = question()
+            assertTrue(first.isActive)
+            tapUnlock()
+            assertSame("It may still be on its way", first, question())
+
+            shadowOf(Looper.getMainLooper()).idleFor(2, TimeUnit.SECONDS)
+            tapUnlock()
+            assertTrue(first.isCancelled)
+            assertTrue(question().isActive)
+        }
+        ActivityScenario.launch(MainActivity::class.java).use { check(it, "WCMP is locked") }
+        ActivityScenario.launch<AppLockActivity>(lockIntent("com.chat", "Messages"))
+            .use { check(it, "Messages is locked") }
     }
 
     @Test

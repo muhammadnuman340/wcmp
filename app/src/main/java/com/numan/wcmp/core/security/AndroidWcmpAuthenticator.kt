@@ -1,13 +1,14 @@
 package com.numan.wcmp.core.security
 
+import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.CancellationSignal
 import android.os.SystemClock
-import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.withResumed
+import com.numan.wcmp.core.problems.Problems
 import com.numan.wcmp.domain.protection.AuthenticationResult
 import com.numan.wcmp.domain.protection.WcmpAuthenticator
 import kotlinx.coroutines.CancellableContinuation
@@ -16,7 +17,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
-import android.hardware.biometrics.BiometricPrompt as PhonePrompt
 
 /**
  * Asks for the phone's fingerprint, face or screen lock.
@@ -53,13 +53,19 @@ class AndroidWcmpAuthenticator(
         return ask()
     }
 
-    /** The phone ignores the request, without telling us, unless this screen is in front. */
+    /**
+     * The phone may ignore the request, without telling us, unless this screen is in front. So nothing
+     * may wait between this and asking.
+     */
     private suspend fun awaitInFront() {
-        activity.lifecycle.withResumed {}
-        // Being resumed comes first, and having the focus only once the phone is done switching
-        withTimeoutOrNull(MAX_FOCUS_MILLIS) {
-            while (!activity.hasWindowFocus()) delay(30)
-        }
+        do {
+            activity.lifecycle.withResumed {}
+            // Being resumed comes first, and having the focus only once the phone is done switching
+            withTimeoutOrNull(MAX_FOCUS_MILLIS) {
+                while (!activity.hasWindowFocus()) delay(30)
+            }
+            // The screen can have turned off in the meantime
+        } while (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
     }
 
     private suspend fun ask(): AuthenticationResult =
@@ -69,8 +75,7 @@ class AndroidWcmpAuthenticator(
                 return@suspendCancellableCoroutine
             }
             onAsked()
-            val question = Question(continuation)
-            val close = if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q) askPhone(question) else askLibrary(question)
+            val close = askPhone(Question(continuation))
             continuation.invokeOnCancellation { close() }
         }
 
@@ -89,15 +94,13 @@ class AndroidWcmpAuthenticator(
             return true
         }
 
-        /** The phone and the library use the same codes. */
         fun onError(errorCode: Int) = finish(
             when (errorCode) {
-                BiometricPrompt.ERROR_LOCKOUT,
-                BiometricPrompt.ERROR_LOCKOUT_PERMANENT -> AuthenticationResult.FAILED
+                BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT,
+                BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT -> AuthenticationResult.FAILED
 
-                BiometricPrompt.ERROR_USER_CANCELED,
-                BiometricPrompt.ERROR_NEGATIVE_BUTTON,
-                BiometricPrompt.ERROR_CANCELED ->
+                BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED,
+                BiometricPrompt.BIOMETRIC_ERROR_CANCELED ->
                     if (misreads.get() > 0) AuthenticationResult.FAILED
                     else AuthenticationResult.CANCELLED
 
@@ -108,72 +111,58 @@ class AndroidWcmpAuthenticator(
         )
     }
 
-    private fun askLibrary(question: Question): () -> Unit {
-        lateinit var prompt: BiometricPrompt
-        prompt = BiometricPrompt(
-            activity,
-            ContextCompat.getMainExecutor(activity),
-            object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) =
-                    question.finish(AuthenticationResult.SUCCESS)
-
-                override fun onAuthenticationFailed() {
-                    if (question.onMisread()) prompt.cancelAuthentication()
-                }
-
-                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) =
-                    question.onError(errorCode)
-            }
-        )
-        prompt.authenticate(
-            BiometricPrompt.PromptInfo.Builder()
-                .setTitle(title)
-                .setSubtitle(subtitle)
-                .setAllowedAuthenticators(DeviceAuth.allowedAuthenticators)
-                .build()
-        )
-        return prompt::cancelAuthentication
-    }
-
     /**
-     * Android 10 asks for the PIN on a screen of its own, and never answers when ours comes back over
-     * it before it is drawn. The library then thinks the question is still open and refuses to ask
-     * again, which leaves no way to unlock. Asking the phone directly, each question stands alone.
+     * Asks the phone itself, so that each question stands alone. The library remembers a question that
+     * the phone has dropped without an answer, and then refuses to ask again.
+     *
+     * @return closes the question.
      */
-    @Suppress("DEPRECATION") // Its replacement needs Android 11
     private fun askPhone(question: Question): () -> Unit {
         val signal = CancellationSignal()
-        PhonePrompt.Builder(activity)
+        val builder = BiometricPrompt.Builder(activity)
             .setTitle(title)
             .setSubtitle(subtitle)
-            .setDeviceCredentialAllowed(true)
-            .build()
-            .authenticate(
-                signal,
-                ContextCompat.getMainExecutor(activity),
-                object : PhonePrompt.AuthenticationCallback() {
-                    override fun onAuthenticationSucceeded(result: PhonePrompt.AuthenticationResult?) =
-                        question.finish(AuthenticationResult.SUCCESS)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            builder.setAllowedAuthenticators(DeviceAuth.allowedAuthenticators)
+        } else {
+            @Suppress("DEPRECATION") // Its replacement needs Android 11
+            builder.setDeviceCredentialAllowed(true)
+        }
+        val answers = object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) =
+                question.finish(AuthenticationResult.SUCCESS)
 
-                    override fun onAuthenticationFailed() {
-                        if (question.onMisread()) signal.cancel()
-                    }
+            override fun onAuthenticationFailed() {
+                if (question.onMisread()) signal.cancel()
+            }
 
-                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) =
-                        question.onError(errorCode)
-                }
-            )
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) =
+                question.onError(errorCode)
+        }
+        try {
+            builder.build().authenticate(signal, ContextCompat.getMainExecutor(activity), answers)
+        } catch (e: RuntimeException) {
+            // A fault in the phone's own code must not take the lock off the screen
+            Problems.note("Asking for the screen lock", e)
+            question.finish(AuthenticationResult.ERROR)
+        }
         return signal::cancel
     }
 
-    private companion object {
-        const val MAX_SELF_CLOSED = 3
+    companion object {
+        /**
+         * The phone's question covers the screen that asked, once it is drawn. Whoever can still tap
+         * that screen this long after asking sees no question, so the phone has lost it.
+         */
+        const val LONGEST_DRAW_MILLIS = 1_500L
+
+        private const val MAX_SELF_CLOSED = 3
 
         /** Seeing the question, deciding, and closing it takes a person longer than this. */
-        const val FASTEST_PERSON_MILLIS = 700L
-        const val SCREEN_GOES_MILLIS = 300L
+        private const val FASTEST_PERSON_MILLIS = 700L
+        private const val SCREEN_GOES_MILLIS = 300L
 
         /** Something else can have the focus for good, such as the notification shade. */
-        const val MAX_FOCUS_MILLIS = 1_500L
+        private const val MAX_FOCUS_MILLIS = 1_500L
     }
 }

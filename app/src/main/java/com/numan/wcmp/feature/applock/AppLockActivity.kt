@@ -55,8 +55,8 @@ class AppLockActivity : FragmentActivity() {
     /** When the phone's question last opened. */
     private var askedAt = 0L
 
-    /** The answer to a question that was called off can still be on its way. */
-    private var mayGetOldAnswer = false
+    /** A question was called off, and may still be on the screen. */
+    private var hasClosedQuestion = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -80,7 +80,7 @@ class AppLockActivity : FragmentActivity() {
                         packageName = lockedPackage,
                         prompt = prompt,
                         isTakingPhoto = isTakingPhoto,
-                        onUnlock = ::askToUnlock,
+                        onUnlock = ::onUnlockTapped,
                         onLeave = ::leave,
                         onOpenSettings = { PhoneAccess.openScreenLockSettings(this) }
                     )
@@ -124,7 +124,7 @@ class AppLockActivity : FragmentActivity() {
 
     /** Nothing from an earlier visit may open the app, or send someone away. */
     private fun startOver() {
-        if (authJob?.isActive == true) mayGetOldAnswer = true
+        if (authJob?.isActive == true) hasClosedQuestion = true
         authJob?.cancel()
         leaving?.cancel()
         prompt = LockPrompt.WAITING
@@ -156,17 +156,25 @@ class AppLockActivity : FragmentActivity() {
         return true
     }
 
+    /** Always brings the question, whatever became of the last one. */
+    private fun onUnlockTapped() {
+        val isLost = askedAt != 0L &&
+            SystemClock.elapsedRealtime() - askedAt > AndroidWcmpAuthenticator.LONGEST_DRAW_MILLIS
+        if (authJob?.isActive == true && isLost) startOver()
+        askToUnlock()
+    }
+
     private fun askToUnlock() {
         if (authJob?.isActive == true || leaving?.isActive == true) return
         val target = lockedPackage
         prompt = LockPrompt.WAITING
         askedAt = 0
         authJob = lifecycleScope.launch {
-            if (mayGetOldAnswer) {
-                // It goes to whichever question is open, so let it pass before asking a new one
+            if (hasClosedQuestion) {
+                // The phone first has to take that one off the screen
                 withResumed {}
                 delay(200)
-                mayGetOldAnswer = false
+                hasClosedQuestion = false
             }
             if (DeviceAuth.asksOnItsOwnScreen(this@AppLockActivity)) {
                 // The locked app still has to draw its first window, which brings this screen back over

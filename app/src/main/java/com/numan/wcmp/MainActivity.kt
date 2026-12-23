@@ -39,8 +39,13 @@ class MainActivity : FragmentActivity() {
     private var prompt by mutableStateOf(LockPrompt.WAITING)
     private var authJob: Job? = null
     private var hasAsked = false
+
+    /** When the phone's question last opened. */
+    private var askedAt = 0L
     private var hiddenAt: Long? = null
-    private var mayGetOldAnswer = false
+
+    /** A question was called off, and may still be on the screen. */
+    private var hasClosedQuestion = false
     private var opensActivity by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -68,7 +73,7 @@ class MainActivity : FragmentActivity() {
                     AppLockScreen(
                         appName = stringResource(R.string.app_name),
                         prompt = prompt,
-                        onUnlock = ::askToUnlock,
+                        onUnlock = ::onUnlockTapped,
                         onLeave = { moveTaskToBack(true) },
                         onOpenSettings = { PhoneAccess.openScreenLockSettings(this) }
                     )
@@ -124,24 +129,34 @@ class MainActivity : FragmentActivity() {
         if (authJob?.isActive != true) return
         authJob?.cancel()
         hasAsked = false
-        mayGetOldAnswer = true
+        hasClosedQuestion = true
+    }
+
+    /** Always brings the question, whatever became of the last one. */
+    private fun onUnlockTapped() {
+        val isLost = askedAt != 0L &&
+            SystemClock.elapsedRealtime() - askedAt > AndroidWcmpAuthenticator.LONGEST_DRAW_MILLIS
+        if (isLost) forgetQuestion()
+        askToUnlock()
     }
 
     private fun askToUnlock() {
         if (authJob?.isActive == true) return
         hasAsked = true
+        askedAt = 0
         prompt = LockPrompt.WAITING
         authJob = lifecycleScope.launch {
             withResumed {}
-            if (mayGetOldAnswer) {
-                // It goes to whichever question is open, so let it pass before asking a new one
+            if (hasClosedQuestion) {
+                // The phone first has to take that one off the screen
                 delay(200)
-                mayGetOldAnswer = false
+                hasClosedQuestion = false
             }
             val result = AndroidWcmpAuthenticator(
                 activity = this@MainActivity,
                 title = getString(R.string.unlock_app, getString(R.string.app_name)),
-                subtitle = getString(R.string.unlock_subtitle)
+                subtitle = getString(R.string.unlock_subtitle),
+                onAsked = { askedAt = SystemClock.elapsedRealtime() }
             ).authenticate()
             when (result) {
                 AuthenticationResult.SUCCESS -> lock.unlock()

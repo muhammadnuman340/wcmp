@@ -59,6 +59,7 @@ adb logcat -G 16M; adb logcat -c
 run 1-first-use FirstUseTest
 run 2-lock LockTest
 run 6-health HealthTest
+run 7-coming-back ComingBackTest
 run 3-force-stop StopTest
 adb logcat -d > "$OUT/logcat-1.txt"
 
