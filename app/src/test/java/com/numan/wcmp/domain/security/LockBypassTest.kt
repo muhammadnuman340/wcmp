@@ -175,7 +175,7 @@ class LockBypassTest {
         controller.onWcmpInFront(false)
 
         listOf<Pair<String, () -> Unit>>(
-            "They went elsewhere" to { monitor.open("launcher") },
+            "They went elsewhere" to { clock += 1_000; monitor.open("launcher") },
             "The screen turned off" to { monitor.screenOff.tryEmit(Unit); Unit },
             "They were let in" to {
                 controller.onAuthenticationCompleted("chat", AuthenticationResult.SUCCESS); Unit
@@ -188,6 +188,22 @@ class LockBypassTest {
         }
     }
 
+    /**
+     * Found on a virtual phone with Android 10. The home screen, which also has the list of recent apps, spoke
+     * once more after the app had opened from there. WCMP took the cover away, and the app could be read.
+     */
+    @Test
+    fun `a home screen that speaks too late doesn't uncover an app`() {
+        lockChat()
+        monitor.open("chat")
+        clock += 200
+        monitor.open("launcher")
+        assertEquals("chat", controller.awaitedLock.value?.packageName)
+        clock += 400
+        monitor.open("launcher")
+        assertEquals("Now they did go there", null, controller.awaitedLock.value)
+    }
+
     /** Android 10's own PIN screen doesn't say that someone pressed Home on it. */
     @Test
     fun `leaving while being asked is noticed`() {
@@ -198,6 +214,7 @@ class LockBypassTest {
         monitor.screenOff.tryEmit(Unit)
         assertEquals("Putting the phone away is not leaving", emptyList<String>(), left)
         monitor.open("chat")
+        clock += 1_000
         monitor.open("launcher")
         assertEquals(listOf("launcher"), left)
 

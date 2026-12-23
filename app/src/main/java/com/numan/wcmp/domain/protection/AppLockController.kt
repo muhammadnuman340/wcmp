@@ -67,6 +67,10 @@ class AppLockController(
     /** Normally over in an instant, but Android can make the lock screen wait. */
     val awaitedLock: StateFlow<AwaitedLock?> = _awaitedLock.asStateFlow()
 
+    /** The last time that the app in [awaitedLock] was seen coming in front. */
+    @Volatile
+    private var awaitedSince = 0L
+
     @Volatile
     private var isWcmpInFront = false
 
@@ -101,7 +105,10 @@ class AppLockController(
                     }
                     AppLockDecision.RequireAuthentication -> {
                         _state.value = AppLockState.LOCK_REQUIRED
-                        if (!isWcmpInFront) _awaitedLock.value = AwaitedLock(app.packageName, app.applicationName)
+                        if (!isWcmpInFront) {
+                            awaitedSince = now()
+                            _awaitedLock.value = AwaitedLock(app.packageName, app.applicationName)
+                        }
                         presenter.presentLockScreen(app.packageName, app.applicationName)
                     }
                     AppLockDecision.Ignore -> {
@@ -125,6 +132,10 @@ class AppLockController(
      * @param inFront the app that is there now, or null when the screen turned off.
      */
     fun onProtectedAppsLeft(inFront: String?) {
+        // An app that opens from the list of recent apps can be there before the home screen has said its last
+        // word. Nobody opens an app and leaves it this fast, so it is still the app that has to be covered
+        val isLate = inFront != null && _awaitedLock.value != null && now() - awaitedSince < FASTEST_LEAVING_MILLIS
+        if (isLate) return
         _awaitedLock.value = null
         if (inFront != null) {
             _elsewhere.tryEmit(inFront)
@@ -250,5 +261,8 @@ class AppLockController(
 
     private companion object {
         const val WHILE_OPEN = Long.MAX_VALUE
+
+        /** Seen on virtual phones: the home screen was up to 0.2 seconds late. */
+        const val FASTEST_LEAVING_MILLIS = 500L
     }
 }
