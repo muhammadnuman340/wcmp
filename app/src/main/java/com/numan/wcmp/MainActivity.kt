@@ -98,7 +98,7 @@ class MainActivity : FragmentActivity() {
         // An answer to a question from long ago must not open WCMP now
         val hiddenFor = hiddenAt?.let { SystemClock.elapsedRealtime() - it } ?: 0
         hiddenAt = null
-        if (hiddenFor > OLD_QUESTION_MILLIS) forgetQuestion()
+        if (hiddenFor > OLD_QUESTION_MILLIS && !DeviceAuth.asksOnItsOwnScreen(this)) forgetQuestion()
         lock.onReturn()
         // With no PIN or fingerprint on the phone there is nothing to check against.
         // Home then asks the user to set one before anything can be locked.
@@ -121,7 +121,7 @@ class MainActivity : FragmentActivity() {
             lock.onLeave()
         } else {
             lock.lock()
-            // Unless that is on a screen of Android's own, which has to be gone before WCMP can ask again
+            // Android's own PIN screen still waits for the PIN when the phone is back in use
             if (!DeviceAuth.asksOnItsOwnScreen(this)) forgetQuestion()
         }
         forgetPhotosIfLocked()
@@ -163,7 +163,8 @@ class MainActivity : FragmentActivity() {
             when (result) {
                 AuthenticationResult.SUCCESS -> {
                     lock.unlock()
-                    // Android's own PIN screen covers this one. If this one doesn't come back, nobody opened WCMP
+                    // "Use PIN" can lead to a screen that covers this one. If this one doesn't come back now,
+                    // nobody opened WCMP
                     if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) lock.onLeave()
                     // If the screen turns off for a moment, this screen may never hear that it was gone
                     hasAsked = false

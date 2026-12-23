@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -135,6 +136,25 @@ class LockBypassTest {
         assertTrue(engine.isCovered("chat"))
         monitor.open("chat")
         assertEquals(listOf("chat", "chat"), lockScreens)
+    }
+
+    /** Android 10's own PIN screen doesn't say that someone pressed Home on it. */
+    @Test
+    fun `leaving while being asked is noticed`() {
+        lockChat()
+        val left = mutableListOf<String>()
+        CoroutineScope(Dispatchers.Unconfined).launch { controller.leftWhileAsked.collect { left += it } }
+        monitor.open("chat")
+        monitor.screenOff.tryEmit(Unit)
+        assertEquals("Putting the phone away is not leaving", emptyList<String>(), left)
+        monitor.open("chat")
+        monitor.open("launcher")
+        assertEquals(listOf("launcher"), left)
+
+        monitor.open("chat")
+        controller.onAuthenticationCompleted("chat", AuthenticationResult.SUCCESS)
+        monitor.open("launcher")
+        assertEquals("They were let in", listOf("launcher"), left)
     }
 
     private fun unlockThenLeave() {

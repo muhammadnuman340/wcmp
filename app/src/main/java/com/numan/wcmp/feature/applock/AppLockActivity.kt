@@ -55,6 +55,9 @@ class AppLockActivity : FragmentActivity() {
     /** When the phone's question last opened. */
     private var askedAt = 0L
 
+    /** That they went elsewhere from the PIN screen that is still open. */
+    private var isLeavingSaved = false
+
     /** A question was called off, and may still be on the screen. */
     private var hasClosedQuestion = false
 
@@ -69,6 +72,9 @@ class AppLockActivity : FragmentActivity() {
         onBackPressedDispatcher.addCallback(this) { leave() }
 
         if (!readTarget(intent)) return finish()
+
+        val controller = WcmpRepositoryProvider.getAppLockController(applicationContext)
+        lifecycleScope.launch { controller.leftWhileAsked.collect(::onLeftPinScreen) }
 
         val images = DeviceImageSource(applicationContext, WcmpRepositoryProvider.getPhotoStore(this))
         setContent {
@@ -108,7 +114,7 @@ class AppLockActivity : FragmentActivity() {
         if (hiddenAt == null && isSameApp) return
 
         // They left while they were being asked, and nobody has written that down yet
-        if (hiddenAt != null && authJob?.isActive == true) {
+        if (hiddenAt != null && authJob?.isActive == true && !isLeavingSaved) {
             WcmpRepositoryProvider.getAppLockController(applicationContext).onLeftUnseen(previous, hiddenAt)
         }
         startOver()
@@ -122,8 +128,20 @@ class AppLockActivity : FragmentActivity() {
     private fun hasJustCoveredPin() = Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q &&
         SystemClock.elapsedRealtime() - askedAt < JUST_ASKED_MILLIS
 
+    /**
+     * Someone went elsewhere from Android's own PIN screen, which doesn't say so. This only writes it down.
+     * The question stays, because a phone maker's PIN screen could look like another app from here.
+     */
+    private fun onLeftPinScreen(inFront: String) {
+        if (!DeviceAuth.asksOnItsOwnScreen(this) || authJob?.isActive != true || askedAt == 0L) return
+        if (isLeavingSaved || inFront == DeviceAuth.pinScreenPackage(this)) return
+        isLeavingSaved = true
+        report(lockedPackage, AuthenticationResult.CANCELLED)
+    }
+
     /** Nothing from an earlier visit may open the app, or send someone away. */
     private fun startOver() {
+        isLeavingSaved = false
         if (authJob?.isActive == true) hasClosedQuestion = true
         authJob?.cancel()
         leaving?.cancel()
@@ -134,7 +152,7 @@ class AppLockActivity : FragmentActivity() {
         super.onStop()
         if (isChangingConfigurations) return
         hiddenAt = System.currentTimeMillis()
-        // Android's own PIN screen covers this one, and has to be gone before WCMP can ask again
+        // Android's own PIN screen covers this one, and still waits for the PIN when the phone is back in use
         if (DeviceAuth.asksOnItsOwnScreen(this)) return
         if (!isScreenOn() && (authJob?.isActive == true || leaving?.isActive == true)) startOver()
     }

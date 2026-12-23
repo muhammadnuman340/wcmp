@@ -12,8 +12,11 @@ import com.numan.wcmp.domain.security.ForegroundApp
 import com.numan.wcmp.domain.security.SecuritySessionManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -39,6 +42,11 @@ class AppLockController(
 ) {
     private val _state = MutableStateFlow(AppLockState.WAITING_FOR_PROTECTED_APP)
     val state: StateFlow<AppLockState> = _state.asStateFlow()
+
+    private val _leftWhileAsked = MutableSharedFlow<String>(extraBufferCapacity = 1)
+
+    /** Someone opened a locked app and went to this one instead of answering. */
+    val leftWhileAsked: SharedFlow<String> = _leftWhileAsked.asSharedFlow()
 
     private val sessionMutex = Mutex()
 
@@ -81,8 +89,11 @@ class AppLockController(
     /**
      * Something else is on the screen, so no unlocked app is open any more. That includes one that was
      * unlocked when the phone had already gone elsewhere: it was never seen being opened, or left.
+     *
+     * @param inFront the app that is there now, or null when the screen turned off.
      */
-    fun onProtectedAppsLeft() {
+    fun onProtectedAppsLeft(inFront: String?) {
+        if (inFront != null && _state.value == AppLockState.LOCK_REQUIRED) _leftWhileAsked.tryEmit(inFront)
         for ((packageName, until) in unlockedUntil) {
             if (until != WHILE_OPEN) continue
             val delay = relockAfterMillis()

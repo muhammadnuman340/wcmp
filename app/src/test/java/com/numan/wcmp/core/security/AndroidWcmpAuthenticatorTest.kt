@@ -1,7 +1,9 @@
 package com.numan.wcmp.core.security
 
+import android.app.Activity
 import android.app.Application
 import android.app.KeyguardManager
+import android.content.Intent
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.CancellationSignal
@@ -15,6 +17,7 @@ import com.numan.wcmp.domain.protection.AuthenticationResult
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -28,6 +31,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowActivity
 import org.robolectric.shadows.ShadowBiometricManager
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
@@ -265,58 +269,103 @@ class AndroidWcmpAuthenticatorTest {
         assertEquals(AuthenticationResult.SUCCESS, result)
     }
 
-    /** Found on a virtual phone: once the screen has been off, that screen is still there but no longer listens. */
-    @Test
-    @Config(sdk = [29])
-    fun `on Android 10 a PIN screen that was asleep takes only one PIN with it`() {
+    // Android 10 without a fingerprint asks on a screen of its own
+
+    private fun openPinScreen(): ShadowActivity.IntentForResult {
         phoneHasFingerprint(false)
         ask()
         pass(100)
+        val opened = shadowOf(screen.get()).nextStartedActivityForResult
+        assertEquals("android.app.action.CONFIRM_DEVICE_CREDENTIAL", opened.intent.action)
         screen.pause().stop()
-        pass(5_000)
-        power.turnScreenOn(false)
-        closeQuestion()
-        pass(60_000)
-        power.turnScreenOn(true)
-        pass(5_000)
-        assertNull("Nobody gave up", result)
-        assertEquals("That screen is still in front", 1, questions.size)
+        return opened
+    }
 
-        // The PIN entered there goes nowhere, and a moment later that screen says that it has closed
-        screen.start().resume()
-        pass(2_800)
-        assertEquals("Too early, it would be lost as well", 1, questions.size)
-        pass(400)
-        assertEquals(2, questions.size)
+    private fun closePinScreen(opened: ShadowActivity.IntentForResult, resultCode: Int) {
+        screen.start()
+        shadowOf(screen.get()).receiveResult(opened.intent, resultCode, null)
     }
 
     /**
-     * Found on a virtual phone: Android 10 without a fingerprint asks on a screen of its own, and tells whoever
-     * asks at that moment when one closes. Each new question was lost to the screen before it, without end.
+     * Found on a virtual phone: asked through BiometricPrompt, the right PIN went nowhere once the phone had been
+     * asleep, and each new question was lost to the PIN screen before it, without end.
      */
     @Test
     @Config(sdk = [29])
-    fun `on Android 10 an earlier PIN screen that closes late takes only one question with it`() {
-        phoneHasFingerprint(false)
-        ask()
-        pass(100)
-        assertEquals(1, questions.size)
-        // The earlier one says that it has closed, while the new one opens on top of this screen
-        closeQuestion()
-        pass(400)
-        screen.pause().stop()
-        pass(10_000)
-        assertNull("The owner has not answered yet", result)
-        assertEquals("One is still open", 1, questions.size)
-
-        // The PIN entered there goes nowhere, and a moment later that screen says that it has closed too
-        screen.start().resume()
-        pass(2_800)
-        assertEquals("Too early, it would be lost as well", 1, questions.size)
-        pass(400)
-        assertEquals(2, questions.size)
-        questions.last().onAuthenticationSucceeded(null)
-        pass(0)
+    fun `on Android 10 the PIN counts, also after the screen was off`() {
+        val opened = openPinScreen()
+        assertEquals("BiometricPrompt is left out", 0, questions.size)
+        power.turnScreenOn(false)
+        pass(60_000)
+        power.turnScreenOn(true)
+        pass(5_000)
+        assertNull(result)
+        closePinScreen(opened, Activity.RESULT_OK)
         assertEquals(AuthenticationResult.SUCCESS, result)
+    }
+
+    @Test
+    @Config(sdk = [29])
+    fun `on Android 10 closing the PIN screen is giving up`() {
+        val opened = openPinScreen()
+        pass(2_000)
+        closePinScreen(opened, Activity.RESULT_CANCELED)
+        assertNull("Until it is sure that this screen was not opened again", result)
+        screen.resume()
+        pass(0)
+        assertEquals(AuthenticationResult.CANCELLED, result)
+    }
+
+    /** It does so when it has only just opened. */
+    @Test
+    @Config(sdk = [29])
+    fun `on Android 10 a PIN screen that closed as the phone went to sleep comes back`() {
+        val opened = openPinScreen()
+        context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+        pass(60_000)
+        closePinScreen(opened, Activity.RESULT_CANCELED)
+        screen.resume().windowFocusChanged(true)
+        pass(100)
+        assertNull("Nobody gave up", result)
+        val again = shadowOf(screen.get()).nextStartedActivityForResult
+        assertNotNull(again)
+
+        // This time they close it themselves
+        pass(3_000)
+        screen.pause().stop()
+        closePinScreen(again, Activity.RESULT_CANCELED)
+        screen.resume()
+        pass(0)
+        assertEquals(AuthenticationResult.CANCELLED, result)
+    }
+
+    @Test
+    @Config(sdk = [29])
+    fun `on Android 10 a PIN screen that closes itself is opened again, but not for ever`() {
+        var opened: ShadowActivity.IntentForResult? = openPinScreen()
+        var times = 0
+        while (opened != null && times < 20) {
+            times++
+            closePinScreen(opened, Activity.RESULT_CANCELED)
+            screen.resume().windowFocusChanged(true)
+            pass(100)
+            opened = shadowOf(screen.get()).nextStartedActivityForResult
+            if (opened != null) screen.pause().stop()
+        }
+        assertEquals(4, times)
+        assertEquals(AuthenticationResult.CANCELLED, result)
+    }
+
+    @Test
+    @Config(sdk = [29])
+    fun `on Android 10 the PIN screen waits until the phone is in use`() {
+        phoneHasFingerprint(false)
+        phoneLock.setKeyguardLocked(true)
+        ask()
+        pass(1_000)
+        assertNull(shadowOf(screen.get()).nextStartedActivityForResult)
+        phoneLock.setKeyguardLocked(false)
+        pass(100)
+        assertNotNull(shadowOf(screen.get()).nextStartedActivityForResult)
     }
 }

@@ -1,11 +1,17 @@
 package com.numan.wcmp.core.security
 
+import android.app.Activity
 import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.CancellationSignal
 import android.os.PowerManager
 import android.os.SystemClock
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
@@ -14,12 +20,14 @@ import com.numan.wcmp.core.problems.Problems
 import com.numan.wcmp.domain.protection.AuthenticationResult
 import com.numan.wcmp.domain.protection.WcmpAuthenticator
 import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.resume
 
@@ -38,6 +46,9 @@ class AndroidWcmpAuthenticator(
     private val onAsked: () -> Unit = {}
 ) : WcmpAuthenticator {
 
+    override suspend fun authenticate(): AuthenticationResult =
+        if (DeviceAuth.asksOnItsOwnScreen(activity)) askOnPinScreen() else askOnTop()
+
     /**
      * Only returns once the person has answered or given up. The phone also closes the question itself:
      *
@@ -45,31 +56,90 @@ class AndroidWcmpAuthenticator(
      * - Android 14, when the question opens while the screens are still changing places. It then says that
      *   the user cancelled it. Waiting for the screen to be in front mostly prevents that.
      */
-    override suspend fun authenticate(): AuthenticationResult {
-        val hasOwnScreen = DeviceAuth.asksOnItsOwnScreen(activity)
+    private suspend fun askOnTop(): AuthenticationResult {
         var timesClosed = 0
         while (true) {
             awaitInFront()
             // Should a phone seem to be put away each time the question opens, one has to stay in the end
             val wasInUse = isPhoneInUse() && timesClosed < MAX_SELF_CLOSED
             val askedAt = SystemClock.elapsedRealtime()
-            val result = if (hasOwnScreen || !wasInUse) ask() else askWhileInUse()
+            val result = if (wasInUse) askWhileInUse() else ask()
             if (result != null && result != AuthenticationResult.CANCELLED) return result
 
             val isPutAway = result == null || wasInUse && !isPhoneInUse()
             val isTooFast = SystemClock.elapsedRealtime() - askedAt < FASTEST_PERSON_MILLIS
             if (isTooFast) timesClosed++
-            if (!isPutAway && (!isTooFast || timesClosed > MAX_SELF_CLOSED)) return AuthenticationResult.CANCELLED
+            if (isPutAway) continue
+            if (!isTooFast || timesClosed > MAX_SELF_CLOSED) return AuthenticationResult.CANCELLED
 
-            if (hasOwnScreen) {
-                awaitPinScreenGone()
-            } else if (!isPutAway) {
-                // Pressing Home closes it too, but that also takes this screen away
-                delay(SCREEN_GOES_MILLIS)
-                if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                    return AuthenticationResult.CANCELLED
-                }
+            // Pressing Home closes it too, but that also takes this screen away
+            delay(SCREEN_GOES_MILLIS)
+            if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                return AuthenticationResult.CANCELLED
             }
+        }
+    }
+
+    /**
+     * Android 10 without a fingerprint asks for the PIN on a screen of its own. BiometricPrompt opens that
+     * one as well, but tells whoever asked last how it ended, and nobody once the phone has been asleep.
+     * The right PIN then goes nowhere. Opened directly, each such screen answers the one that opened it.
+     *
+     * It says nothing when someone presses Home on it. AppLockController finds that out.
+     */
+    private suspend fun askOnPinScreen(): AuthenticationResult {
+        var timesClosed = 0
+        var wasPutAway = false
+        val screenOffReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                wasPutAway = true
+            }
+        }
+        val context = activity.applicationContext
+        context.registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
+        try {
+            while (true) {
+                awaitInFront()
+                wasPutAway = false
+                val askedAt = SystemClock.elapsedRealtime()
+                val result = openPinScreen()
+                if (result != AuthenticationResult.CANCELLED) return result
+
+                // It closes itself when the phone goes to sleep just as it opens
+                val isTooFast = SystemClock.elapsedRealtime() - askedAt < FASTEST_PERSON_MILLIS
+                if (isTooFast) timesClosed++
+                val closedItself = wasPutAway || isTooFast && timesClosed <= MAX_SELF_CLOSED
+                // Opening the locked app again closes it too. This question is then called off right here
+                activity.lifecycle.withResumed {}
+                if (!closedItself) return result
+            }
+        } finally {
+            context.unregisterReceiver(screenOffReceiver)
+        }
+    }
+
+    private suspend fun openPinScreen(): AuthenticationResult {
+        @Suppress("DEPRECATION") // Its replacement is BiometricPrompt
+        val pinScreen = activity.getSystemService(KeyguardManager::class.java)
+            .createConfirmDeviceCredentialIntent(title, subtitle) ?: return AuthenticationResult.UNAVAILABLE
+        val answer = CompletableDeferred<AuthenticationResult>()
+        val opener = activity.activityResultRegistry.register(
+            UUID.randomUUID().toString(), ActivityResultContracts.StartActivityForResult()
+        ) {
+            val isRight = it.resultCode == Activity.RESULT_OK
+            answer.complete(if (isRight) AuthenticationResult.SUCCESS else AuthenticationResult.CANCELLED)
+        }
+        try {
+            onAsked()
+            opener.launch(pinScreen)
+        } catch (e: RuntimeException) {
+            Problems.note("Opening the PIN screen", e)
+            answer.complete(AuthenticationResult.ERROR)
+        }
+        return try {
+            answer.await()
+        } finally {
+            opener.unregister()
         }
     }
 
@@ -90,21 +160,6 @@ class AndroidWcmpAuthenticator(
             answer.cancel()
             null
         }
-    }
-
-    /**
-     * Android 10 without a fingerprint asks for the PIN on a screen of its own, which WCMP can't close.
-     *
-     * - Once that screen has been out of sight it stays open, but no longer listens. The next PIN is lost.
-     * - When one closes, Android tells whoever is asking at that moment, even if it was an earlier one. The
-     *   new one then stays open without listening, and so on with each next one.
-     *
-     * So this waits until it is gone, and has said so.
-     */
-    private suspend fun awaitPinScreenGone() {
-        delay(PIN_SCREEN_OPENS_MILLIS)
-        activity.lifecycle.withResumed {}
-        delay(PIN_SCREEN_CLOSES_MILLIS)
     }
 
     /**
@@ -237,10 +292,5 @@ class AndroidWcmpAuthenticator(
 
         /** The phone's own lock takes this screen away much sooner than this. */
         private const val LONGEST_LOCKED_MILLIS = 5_000L
-
-        private const val PIN_SCREEN_OPENS_MILLIS = 1_500L
-
-        /** Android 10 says that a PIN screen has closed once it is done with everything else. */
-        private const val PIN_SCREEN_CLOSES_MILLIS = 3_000L
     }
 }

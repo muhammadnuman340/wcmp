@@ -1,6 +1,7 @@
 package com.numan.wcmp
 
 import android.Manifest
+import android.app.Activity
 import android.app.Application
 import android.app.KeyguardManager
 import android.content.ComponentName
@@ -45,6 +46,8 @@ import com.numan.wcmp.data.local.database.entity.SecurityEventEntity
 import com.numan.wcmp.domain.evidence.EvidenceCaptureCoordinator
 import com.numan.wcmp.domain.evidence.EvidenceCaptureRequest
 import com.numan.wcmp.domain.evidence.EvidenceCaptureResult
+import com.numan.wcmp.domain.protection.AppLockState
+import com.numan.wcmp.domain.security.ForegroundApp
 import com.numan.wcmp.feature.applock.AppLockActivity
 import com.numan.wcmp.feature.watch.WatchTileService
 import com.numan.wcmp.feature.vault.model.VaultCategory
@@ -58,6 +61,8 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -71,6 +76,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowActivity
 import org.robolectric.shadows.ShadowBiometricManager
 import org.robolectric.util.ReflectionHelpers
 import java.util.concurrent.TimeUnit
@@ -662,7 +668,9 @@ class LockedAppFlowTest {
             listOf(
                 "com.android.settings.password.ConfirmDeviceCredentialActivity\$InternalActivity",
                 "com.android.settings.password.ConfirmLockPassword",
-                "com.android.settings.password.ConfirmLockPattern"
+                "com.android.settings.password.ConfirmLockPattern",
+                // Phone makers can have their own
+                "com.android.settings.MakersConfirmPassword"
             ).forEach {
                 open("com.android.settings", it)
                 assertEquals(it, "com.chat", inFront())
@@ -699,26 +707,106 @@ class LockedAppFlowTest {
         return job
     }
 
-    /** WCMP can't close that screen, and a new question before it is gone would be lost. */
-    @Test
-    @Config(sdk = [29], shadows = [AndroidWcmpAuthenticatorTest.Phone::class])
-    fun `on Android 10 WCMP waits for the PIN screen after the screen was off`() {
-        phoneHasFingerprint(false)
+    /** Android 10 without a fingerprint asks on a screen of its own, on top of the one that asks. */
+    private fun <A : FragmentActivity> openPinScreen(
+        scenario: ActivityScenario<A>, title: String
+    ): ShadowActivity.IntentForResult {
+        waitFor(title)
+        lateinit var opened: ShadowActivity.IntentForResult
+        // A locked app gets some time to draw itself first
+        shadowOf(Looper.getMainLooper()).idleFor(3, TimeUnit.SECONDS)
+        scenario.onActivity { opened = shadowOf(it).nextStartedActivityForResult }
+        scenario.moveToState(Lifecycle.State.CREATED)
+        return opened
+    }
 
-        fun <A : FragmentActivity> check(scenario: ActivityScenario<A>, title: String) {
-            shadowOf(context.getSystemService(PowerManager::class.java)).turnScreenOn(true)
-            waitFor(title)
-            shadowOf(Looper.getMainLooper()).idleFor(3, TimeUnit.SECONDS)
-            val question = questionOf(scenario)
-            assertTrue(question.isActive)
+    private fun <A : FragmentActivity> closePinScreen(
+        scenario: ActivityScenario<A>, opened: ShadowActivity.IntentForResult, resultCode: Int
+    ) {
+        scenario.moveToState(Lifecycle.State.STARTED)
+        scenario.onActivity { shadowOf(it).receiveResult(opened.intent, resultCode, null) }
+    }
+
+    @Test
+    @Config(sdk = [29])
+    fun `on Android 10 the PIN opens WCMP, also after the screen was off`() {
+        phoneHasFingerprint(false)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val opened = openPinScreen(scenario, "WCMP is locked")
             shadowOf(context.getSystemService(PowerManager::class.java)).turnScreenOn(false)
-            scenario.moveToState(Lifecycle.State.CREATED)
-            shadowOf(Looper.getMainLooper()).idleFor(5, TimeUnit.SECONDS)
-            assertTrue(question.isActive)
+            turnScreenOffAndOn()
+            // Long enough for a question on top of WCMP to be too old
+            shadowOf(Looper.getMainLooper()).idleFor(10, TimeUnit.MINUTES)
+            shadowOf(context.getSystemService(PowerManager::class.java)).turnScreenOn(true)
+
+            closePinScreen(scenario, opened, Activity.RESULT_OK)
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            waitFor("Your apps are not locked")
+            scenario.onActivity { assertNull("It asks only once", shadowOf(it).nextStartedActivityForResult) }
         }
-        ActivityScenario.launch(MainActivity::class.java).use { check(it, "WCMP is locked") }
-        ActivityScenario.launch<AppLockActivity>(lockIntent("com.chat", "Messages"))
-            .use { check(it, "Messages is locked") }
+    }
+
+    @Test
+    @Config(sdk = [29])
+    fun `on Android 10 closing the PIN screen does not bring it back at once`() {
+        phoneHasFingerprint(false)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val opened = openPinScreen(scenario, "WCMP is locked")
+            closePinScreen(scenario, opened, Activity.RESULT_CANCELED)
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            shadowOf(Looper.getMainLooper()).idleFor(10, TimeUnit.SECONDS)
+            scenario.onActivity { assertNull(shadowOf(it).nextStartedActivityForResult) }
+
+            compose.onNodeWithText("Unlock").performClick()
+            compose.waitForIdle()
+            shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+            scenario.onActivity { assertNotNull(shadowOf(it).nextStartedActivityForResult) }
+        }
+    }
+
+    /** That screen says nothing when someone presses Home on it. */
+    @Test
+    @Config(sdk = [29])
+    fun `on Android 10 leaving the PIN screen is written down at once, and only once`() {
+        phoneHasFingerprint(false)
+        val security = WcmpRepositoryProvider.getSecurityRepository(context)
+        val controller = WcmpRepositoryProvider.getAppLockController(context)
+        fun tries() = runBlocking { security.observeSecurityEvents().first() }.count { it.packageName == "com.left" }
+        fun waitForTries(count: Int) {
+            repeat(100) {
+                if (tries() == count) return
+                shadowOf(Looper.getMainLooper()).idleFor(50, TimeUnit.MILLISECONDS)
+                Thread.sleep(20)
+            }
+            assertEquals(count, tries())
+        }
+        runBlocking { security.setAutoProtection(true) }
+        controller.onProtectedAppAccessed(ForegroundApp("com.left", observedAt = 1))
+        repeat(100) { if (controller.state.value != AppLockState.LOCK_REQUIRED) Thread.sleep(20) }
+        ActivityScenario.launch<AppLockActivity>(lockIntent("com.left", "Left")).use { scenario ->
+            openPinScreen(scenario, "Left is locked")
+            val question = questionOf(scenario)
+
+            controller.onProtectedAppsLeft(inFront = "com.android.settings")
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("The PIN screen itself, under a name of its own", 0, tries())
+            controller.onProtectedAppsLeft(inFront = "launcher")
+            waitForTries(1)
+            assertTrue("The right PIN would still open the app", question.isActive)
+
+            // They open it again
+            scenario.onActivity { it.startActivity(lockIntent("com.left", "Left")) }
+            scenario.onActivity {
+                ReflectionHelpers.callInstanceMethod<Unit>(
+                    it, "onNewIntent",
+                    ReflectionHelpers.ClassParameter.from(Intent::class.java, lockIntent("com.left", "Left"))
+                )
+            }
+            assertTrue(question.isCancelled)
+            shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+            Thread.sleep(300)
+            assertEquals(1, tries())
+        }
     }
 
     /** Going elsewhere closes the question. Whoever comes back should not have to look for a button. */
@@ -752,29 +840,11 @@ class LockedAppFlowTest {
         }
     }
 
-    /** Android 10 says so after its PIN screen is gone and WCMP is in front again. */
-    @Test
-    @Config(sdk = [29], shadows = [AndroidWcmpAuthenticatorTest.Phone::class])
-    fun `on Android 10 closing the PIN screen does not bring it back at once`() {
-        phoneHasFingerprint(false)
-        val questions = AndroidWcmpAuthenticatorTest.Phone.questions.apply { clear() }
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            waitFor("WCMP is locked")
-            shadowOf(Looper.getMainLooper()).idleFor(3, TimeUnit.SECONDS)
-            scenario.moveToState(Lifecycle.State.CREATED)
-            shadowOf(Looper.getMainLooper()).idleFor(3, TimeUnit.SECONDS)
-            scenario.moveToState(Lifecycle.State.RESUMED)
-            questions.last().onAuthenticationError(BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED, "")
-            shadowOf(Looper.getMainLooper()).idleFor(10, TimeUnit.SECONDS)
-            assertEquals(1, questions.size)
-        }
-    }
-
-    /** Android 10's own PIN screen covers WCMP, so the answer always comes while WCMP is out of sight. */
+    /** With a fingerprint, "Use PIN" still leads to a screen that covers WCMP. The answer comes while it does. */
     @Test
     @Config(sdk = [29], shadows = [AndroidWcmpAuthenticatorTest.Phone::class])
     fun `on Android 10 the right PIN opens WCMP now, and not later`() {
-        phoneHasFingerprint(false)
+        phoneHasFingerprint(true)
         fun enterPin(scenario: ActivityScenario<MainActivity>) {
             waitFor("WCMP is locked")
             shadowOf(Looper.getMainLooper()).idleFor(3, TimeUnit.SECONDS)

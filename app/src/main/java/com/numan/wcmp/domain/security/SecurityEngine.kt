@@ -95,7 +95,7 @@ class SecurityEngine(
             screenOffJob = coroutineScope.launch {
                 foregroundMonitor.screenOff.collect {
                     transitionMutex.withLock {
-                        endActiveProtectedSession()
+                        endActiveProtectedSession(inFront = null)
                         appLockController?.lockAll()
                     }
                 }
@@ -138,7 +138,7 @@ class SecurityEngine(
 
     private suspend fun handleForegroundTransition(app: ForegroundApp?) {
         if (app == null) {
-            endActiveProtectedSession()
+            endActiveProtectedSession(inFront = null)
             return
         }
 
@@ -149,13 +149,13 @@ class SecurityEngine(
             if (lockState == AppLockState.LOCK_REQUIRED || lockState == AppLockState.AUTHENTICATING) {
                 return
             }
-            endActiveProtectedSession()
+            endActiveProtectedSession(app.packageName)
             return
         }
 
         val matchedApp = cachedProtectedApps.filterNotNull().first()[app.packageName]
         if (matchedApp == null) {
-            endActiveProtectedSession()
+            endActiveProtectedSession(app.packageName)
             return
         }
 
@@ -168,7 +168,7 @@ class SecurityEngine(
 
         // If transitioning directly from Protected App A to Protected App B, close Session A first
         if (currentProtectedSessionPackage != null && currentProtectedSessionPackage != app.packageName) {
-            endActiveProtectedSession()
+            endActiveProtectedSession(app.packageName)
         }
 
         currentProtectedSessionPackage = app.packageName
@@ -182,8 +182,8 @@ class SecurityEngine(
         appLockController?.onProtectedAppAccessed(enrichedApp)
     }
 
-    private fun endActiveProtectedSession() {
-        appLockController?.onProtectedAppsLeft()
+    private fun endActiveProtectedSession(inFront: String?) {
+        appLockController?.onProtectedAppsLeft(inFront)
         if (currentProtectedSessionPackage != null) sessionManager?.endSession()
         currentProtectedSessionPackage = null
     }

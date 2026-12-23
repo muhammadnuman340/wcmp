@@ -1,6 +1,5 @@
 package com.numan.wcmp.phonetest
 
-import android.os.Build
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.numan.wcmp.phonetest.Phone.asksForPin
@@ -93,10 +92,9 @@ class ComingBackTest {
         enterPin()
         var pins = 1
         while (!opens(isOpen)) {
-            // Android can leave a question on the screen that no longer listens. WCMP can't close that one, and
-            // has to ask again. Android 10 does so after its PIN screen was out of sight, and Android 14 when
-            // Home is pressed in the instant that the question opens
-            if (pins == MOST_PINS || !asksForPin(8)) fail("Locked out after $pins right PINs: $what")
+            // Android 14 can leave a question on the screen that no longer listens, when Home is pressed in the
+            // instant that it opens. WCMP can't close that one, and has to ask again
+            if (pins == 2 || !asksForPin(8)) fail("Locked out after $pins right PINs: $what")
             pins++
             enterPin()
         }
@@ -123,8 +121,5 @@ class ComingBackTest {
     private companion object {
         /** Before the lock is there, while it opens, when it asks, and when the PIN is on the screen. */
         val moments = listOf(100L, 400L, 800L, 1300L, 2000L)
-
-        /** Android 10 loses one, and on a phone as slow as this one sometimes the next as well. */
-        val MOST_PINS = if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q) 3 else 2
     }
 }

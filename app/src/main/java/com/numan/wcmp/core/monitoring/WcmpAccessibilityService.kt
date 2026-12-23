@@ -71,9 +71,7 @@ class WcmpAccessibilityService : AccessibilityService() {
 
         // Android 10 asks for the PIN on a screen of its Settings app. If that app is locked too,
         // covering this one would make it impossible to unlock anything
-        if (className?.substringAfterLast('.')?.startsWith("ConfirmLock") == true ||
-            className?.contains(".ConfirmDeviceCredential") == true
-        ) return true
+        if (className != null && PIN_SCREEN.containsMatchIn(className)) return true
 
         // The lock screen sits on top of the protected app, so it must not end that app's session
         return packageName == this.packageName &&
@@ -102,5 +100,8 @@ class WcmpAccessibilityService : AccessibilityService() {
 
     private companion object {
         const val GOOGLE_APP = "com.google.android.googlequicksearchbox"
+
+        /** Android has ConfirmLockPassword and ConfirmDeviceCredentialActivity. Phone makers can have their own. */
+        val PIN_SCREEN = Regex("""\.\w*Confirm\w*(Lock|Credential|Password|Pattern|Pin)""")
     }
 }

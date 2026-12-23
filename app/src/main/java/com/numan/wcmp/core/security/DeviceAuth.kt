@@ -33,6 +33,13 @@ object DeviceAuth {
     fun asksOnItsOwnScreen(context: Context): Boolean = Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q &&
         BiometricManager.from(context).canAuthenticate(BIOMETRIC_WEAK) != BiometricManager.BIOMETRIC_SUCCESS
 
+    /** The app that such a screen belongs to, normally Settings. */
+    fun pinScreenPackage(context: Context): String? {
+        @Suppress("DEPRECATION") // Its replacement is BiometricPrompt
+        return context.getSystemService(KeyguardManager::class.java)
+            ?.createConfirmDeviceCredentialIntent(null, null)?.`package`
+    }
+
     /** True when the phone has a PIN, pattern or password. */
     fun hasScreenLock(context: Context): Boolean =
         context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
