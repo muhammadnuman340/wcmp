@@ -6,6 +6,14 @@
         android:name="androidx.test.runner.AndroidJUnitRunner"
         android:targetPackage="com.numan.wcmp.phonetest" />
 
+    <!-- To find an app that can be taken away and put back -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:label="Secret notes"
         android:theme="@android:style/Theme.DeviceDefault.Light">

@@ -2,6 +2,8 @@ package com.numan.wcmp.phonetest
 
 import android.app.KeyguardManager
 import android.app.UiAutomation
+import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
@@ -179,18 +181,25 @@ object Phone {
         device.wakeUp()
         SystemClock.sleep(1000)
         repeat(3) {
-            if (!isPhoneLocked()) return
-            shell("wm dismiss-keyguard")
-            SystemClock.sleep(1500)
-            shell("input text $PIN")
-            shell("input keyevent ${KeyEvent.KEYCODE_ENTER}")
-            SystemClock.sleep(2000)
+            if (!isPhoneLocked) return
+            tryPinOnThePhone(PIN)
+            SystemClock.sleep(1700)
         }
-        if (isPhoneLocked()) fail("The phone did not unlock")
+        if (isPhoneLocked) fail("The phone did not unlock")
     }
 
-    private fun isPhoneLocked(): Boolean = InstrumentationRegistry.getInstrumentation().context
-        .getSystemService(KeyguardManager::class.java).isKeyguardLocked
+    val isPhoneLocked: Boolean
+        get() = InstrumentationRegistry.getInstrumentation().context
+            .getSystemService(KeyguardManager::class.java).isKeyguardLocked
+
+    /** Enters it on the phone's own lock screen, right or wrong. */
+    fun tryPinOnThePhone(pin: String) {
+        shell("wm dismiss-keyguard")
+        SystemClock.sleep(1500)
+        shell("input text $pin")
+        shell("input keyevent ${KeyEvent.KEYCODE_ENTER}")
+        SystemClock.sleep(300)
+    }
 
     // WCMP
 
@@ -263,18 +272,23 @@ object Phone {
 
     /** Locks Android's own Settings app next to the notes, or no longer. */
     fun lockSettings(on: Boolean) {
+        setLocked("Settings", on)
+        shell("am force-stop $SETTINGS")
+    }
+
+    /** Locks an app next to the notes, or no longer. */
+    fun setLocked(app: String, on: Boolean) {
         openTab("Apps")
-        searchApps("Settings")
+        searchApps(app)
         // The row, not the search field above it or the tab below it
-        fun row() = device.findObjects(text("Settings"))
+        fun row() = device.findObjects(text(app))
             .filter { it.className != "android.widget.EditText" && it.visibleBounds.top < device.displayHeight * 7 / 10 }
             .minByOrNull { it.visibleBounds.top }
-        waitUntil("Settings in the list") { row() != null }
+        waitUntil("$app in the list") { row() != null }
         row()!!.click()
         find(text(if (on) "Locked (2)" else "Locked (1)"))
         back()
         home()
-        shell("am force-stop $SETTINGS")
     }
 
     /** Fills it in as a whole. Keys typed while the keyboard is still opening can get lost. */
@@ -354,6 +368,55 @@ object Phone {
             if (seesSecret) fail("The notes can be read after $what")
             SystemClock.sleep(200)
         }
+    }
+
+    // Watch my phone
+
+    fun startWatching() {
+        openTab("Home")
+        scrollTo(text("Watch my phone")).click()
+        find(textWith("Watching since"))
+    }
+
+    /** @return every text in the report. */
+    fun stopWatching(): String {
+        openTab("Home")
+        scrollTo(text("Stop")).click()
+        find(text("While you were away"))
+        var report = screenText()
+        repeat(4) {
+            device.swipe(device.displayWidth / 2, device.displayHeight * 7 / 10, device.displayWidth / 2, device.displayHeight * 4 / 10, 20)
+            SystemClock.sleep(500)
+            report += "\n" + screenText()
+        }
+        return report.lines().distinct().joinToString("\n")
+    }
+
+    // Another app, to take away and put back
+
+    class OtherApp(val id: String, val name: String)
+
+    /** One that came with the phone, so that it can be put back without a file. */
+    val otherApp: OtherApp by lazy {
+        val packages = InstrumentationRegistry.getInstrumentation().context.packageManager
+        val apps = packages.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+            .map { it.activityInfo.applicationInfo }
+            .filter { it.flags and ApplicationInfo.FLAG_SYSTEM != 0 && it.packageName !in setOf(SETTINGS, WCMP, NOTES) }
+        val small = listOf("calculator", "deskclock", "calendar", "contacts", "camera", "maps", "youtube", "chrome")
+        val app = small.firstNotNullOfOrNull { word -> apps.find { word in it.packageName.lowercase() } }
+            ?: fail("No app to take away among ${apps.map { it.packageName }}")
+        OtherApp(app.packageName, packages.getApplicationLabel(app).toString())
+    }
+
+    fun takeAwayAndPutBack(app: OtherApp) {
+        fact("Taking away ${app.name} (${app.id}): " + shell("pm uninstall --user 0 ${app.id}"))
+        SystemClock.sleep(3000)
+        putBack(app)
+        SystemClock.sleep(2000)
+    }
+
+    fun putBack(app: OtherApp) {
+        fact("Putting back ${app.name}: " + shell("cmd package install-existing --user 0 ${app.id}"))
     }
 
     fun openActivityTab() {

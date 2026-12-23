@@ -1,5 +1,6 @@
 package com.numan.wcmp.phonetest
 
+import android.os.Build
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
@@ -19,13 +20,13 @@ import com.numan.wcmp.phonetest.Phone.tap
 import com.numan.wcmp.phonetest.Phone.text
 import com.numan.wcmp.phonetest.Phone.textWith
 import com.numan.wcmp.phonetest.Phone.waitUntil
-import org.junit.Rule
-import org.junit.Test
-import org.junit.runner.RunWith
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.regex.Pattern
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
 
 /** The health check against what this phone is really set to. Runs after photos were taken. */
 @RunWith(AndroidJUnit4::class)
@@ -197,6 +198,22 @@ class HealthTest {
             if (hidden.isNotEmpty()) Phone.fail("WCMP can't name ${hidden.map { it.part }}")
         } finally {
             setAccess(true)
+        }
+    }
+
+    /** Android 17 takes WCMP's access away with it, so the owner has to hear about it. */
+    @Test
+    fun advancedProtectionShows() {
+        if (Build.VERSION.SDK_INT < 36) return
+        setUpWcmp()
+        fact("Turning Advanced Protection on: " + shell("cmd advanced_protection set-protection-enabled true"))
+        try {
+            val answer = shell("cmd advanced_protection is-protection-enabled")
+            fact("Android says that Advanced Protection is on: $answer")
+            openHealthCheck()
+            if ("true" in answer.lowercase()) scrollTo(text("Android's Advanced Protection is on"))
+        } finally {
+            shell("cmd advanced_protection set-protection-enabled false")
         }
     }
 

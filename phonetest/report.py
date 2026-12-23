@@ -23,7 +23,7 @@ for name in ("logcat-1.txt", "logcat-2.txt"):
         failed += 1
         lines.append("WCMP CRASHED")
         lines += [re.sub(r".*AndroidRuntime: ", "  | ", part) for part in crash.group(0).splitlines()]
-for result in sorted(out.glob("[0-9]-*.txt")):
+for result in sorted(out.glob("[0-9]*-*.txt")):
     text = result.read_text(errors="replace")
     if "OK (" not in text and "FAILURES!!!" not in text:
         failed += 1

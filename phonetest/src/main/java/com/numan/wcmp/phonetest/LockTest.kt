@@ -288,9 +288,7 @@ class LockTest {
 
     @Test
     fun watchMyPhoneReportsWhatWasOpened() {
-        Phone.openTab("Home")
-        Phone.scrollTo(text("Watch my phone")).click()
-        find(textWith("Watching since"))
+        Phone.startWatching()
         screenOff()
         // Somebody else. WCMP was left open, so it asks for the PIN, and they leave it
         wakeAndUnlock()
@@ -305,16 +303,7 @@ class LockTest {
         screenOff()
         // The owner is back. Their own unlock is left out of the report
         wakeAndUnlock()
-        Phone.openTab("Home")
-        Phone.scrollTo(text("Stop")).click()
-        find(text("While you were away"))
-        var report = Phone.screenText()
-        repeat(3) {
-            device.swipe(device.displayWidth / 2, device.displayHeight * 7 / 10, device.displayWidth / 2, device.displayHeight * 4 / 10, 20)
-            SystemClock.sleep(500)
-            report += "\n" + Phone.screenText()
-        }
-        report = report.lines().distinct().joinToString("\n")
+        val report = Phone.stopWatching()
         fact("Report: " + report.lines().filter { "opened" in it || "locked" in it })
         assertTrue("The unlock is missing\n$report", "Phone unlocked" in report)
         assertFalse("Going home is not opening an app\n$report", "Google opened" in report)

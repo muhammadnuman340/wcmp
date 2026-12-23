@@ -2,7 +2,7 @@
 name: Virtual phone
 on:
   push:
-    branches: [test/virtual-phone, feat/health-check]
+    branches: [test/virtual-phone, feat/health-check, feat/search-and-more]
   workflow_dispatch:
 
 permissions:

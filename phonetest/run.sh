@@ -28,6 +28,18 @@ wait_for_phone() {
   sleep 20
 }
 
+# The way a person does it. "adb reboot" pulls the plug, and then no app hears that the phone goes off
+restart_phone() {
+  # Gone once the phone has started again
+  adb shell setprop debug.wcmp.before yes
+  adb shell svc power reboot
+  for _ in $(seq 1 60); do
+    sleep 2
+    [ "$(timeout 10 adb shell 'echo is-$(getprop debug.wcmp.before)' 2>/dev/null | tr -d '\r')" = "is-" ] && return 0
+  done
+  echo "The phone did not restart by itself"; adb reboot; sleep 5
+}
+
 # Until the PIN is entered after a restart, Android keeps every app's files locked
 unlock_phone() {
   for _ in 1 2 3 4 5; do
@@ -60,14 +72,20 @@ run 1-first-use FirstUseTest
 run 2-lock LockTest
 run 6-health HealthTest
 run 7-coming-back ComingBackTest
+run 8-search SearchTest
+run 9-pause PauseTest
+run 10-phone-lock PhoneLockTest
+run 11-changes ChangesTest
 run 3-force-stop StopTest
+run 12-before-restart RestartTest#before
 adb logcat -d > "$OUT/logcat-1.txt"
 adb pull /data/local/tmp/pictures "$OUT/pictures" > /dev/null 2>&1
 
 echo "== restart"
-adb reboot; sleep 5; wait_for_phone; adb logcat -G 16M
+restart_phone; wait_for_phone; adb logcat -G 16M
 unlock_phone
 run 4-after-restart AfterRestartTest
+run 13-restart-report RestartTest#after
 
 echo "== update"
 adb install -r "$WCMP_APK"; sleep 5
