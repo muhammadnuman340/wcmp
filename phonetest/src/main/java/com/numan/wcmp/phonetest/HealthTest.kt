@@ -243,6 +243,10 @@ class HealthTest {
         if (textsBelow("USB debugging is on").none { "is hidden" in it }) Phone.fail("It does not say what is hidden")
         follow("Open About phone", "DeviceInfo")
         shell("settings put global development_settings_enabled 1")
+        // Tapping Build number happens inside Settings, which then switches the page on. It has to run for that
+        shell("am start -W -n ${Phone.SETTINGS}/.Settings")
+        SystemClock.sleep(3000)
+        home()
         openHealthCheck()
         follow("Open Developer options", "Development")
         openHealthCheck()
