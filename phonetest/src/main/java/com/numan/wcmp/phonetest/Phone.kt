@@ -279,6 +279,21 @@ object Phone {
         home()
     }
 
+    val isPhoneLockAllowed: Boolean get() = "PhoneLockReceiver" in shell("dumpsys device_policy")
+
+    /** Lets WCMP hear about wrong PINs on the phone's own lock. @param look at Android's page, before agreeing. */
+    fun allowPhoneLock(look: () -> Unit = {}) {
+        openTab("Settings")
+        scrollTo(text("Wrong tries")).click()
+        find(text("Wrong tries at your phone's lock"))
+        tap(text("Continue"))
+        waitUntil("Android's page for device admin apps", 15) { "DeviceAdminAdd" in front() }
+        SystemClock.sleep(1000)
+        look()
+        scrollTo(By.text(Pattern.compile("Activate this .*"))).click()
+        waitUntil("Android making WCMP a device admin app", 15) { isPhoneLockAllowed }
+    }
+
     fun lockNotes() {
         searchApps("Secret")
         tap(text("Secret notes"))

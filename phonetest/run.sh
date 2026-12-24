@@ -53,6 +53,49 @@ unlock_phone() {
   echo "The phone did not unlock after the restart"; adb shell dumpsys user | grep -i state | head -3
 }
 
+# Somebody tries PINs right after the restart. No test can run yet, so this presses the phone's own keys
+wrong_pins_before_unlock() {
+  local keys=/data/local/tmp/keys.xml early=no seen="" try=0
+  # The lock screen can take a moment to be there after a restart
+  for _ in 1 2 3 4 5; do
+    adb shell input keyevent KEYCODE_WAKEUP; sleep 2
+    adb shell wm dismiss-keyguard; sleep 3
+    adb shell uiautomator dump $keys > /dev/null 2>&1
+    adb shell cat $keys > "$OUT/keys.xml" 2> /dev/null
+    grep -q 'id/key_enter' "$OUT/keys.xml" && break
+  done
+  adb shell dumpsys user | grep -q RUNNING_LOCKED && early=yes
+  for pin in 9999 8888 7777; do
+    try=$((try + 1))
+    # Where the keys are. A phone without them hears a keyboard
+    local taps
+    taps=$(python3 - "$OUT/keys.xml" "$pin" <<'PY'
+import re, sys
+text = open(sys.argv[1], errors="replace").read()
+def middle(key):
+    found = re.search(r'resource-id="com\.android\.systemui:id/key%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % key, text)
+    left, top, right, bottom = map(int, found.groups())
+    return f"input tap {(left + right) // 2} {(top + bottom) // 2}"
+try:
+    print("; ".join(middle(key) for key in [*sys.argv[2], "_enter"]))
+except AttributeError:
+    print(f"input text {sys.argv[2]}; input keyevent KEYCODE_ENTER")
+PY
+)
+    adb shell "$taps"
+    for _ in $(seq 1 12); do
+      if adb shell dumpsys activity activities | grep -q "PhoneLockPhotoActivity"; then seen="$seen$try"; break; fi
+      sleep 0.5
+    done
+    sleep 7
+  done
+  adb shell setprop debug.wcmp.early $early
+  adb shell setprop debug.wcmp.early.screens "${seen:-none}"
+  echo "Before the first unlock: $early. The photo screen was seen after try: ${seen:-none}"
+  # The lock hears a keyboard again once the screen has been off
+  adb shell input keyevent KEYCODE_SLEEP; sleep 2
+}
+
 run() { # name, test class
   echo "== $1"
   timeout 900 adb shell am instrument -w -e class "$TEST.$2" "$TEST/androidx.test.runner.AndroidJUnitRunner" > "$OUT/$1.txt" 2>&1
@@ -79,13 +122,17 @@ run 9-pause PauseTest
 run 10-phone-lock PhoneLockTest
 run 11-changes ChangesTest
 run 3-force-stop StopTest
+run 14-allow-wrong-pins FirstUnlockTest#before
 run 12-before-restart RestartTest#before
 adb logcat -d > "$OUT/logcat-1.txt"
 adb pull /data/local/tmp/pictures "$OUT/pictures" > /dev/null 2>&1
 
 echo "== restart"
 restart_phone; wait_for_phone; adb logcat -G 16M
+wrong_pins_before_unlock
 unlock_phone
+run 15-before-first-unlock FirstUnlockTest#after
+run 16-after-first-unlock FirstUnlockTest#later
 run 4-after-restart AfterRestartTest
 run 13-restart-report RestartTest#after
 

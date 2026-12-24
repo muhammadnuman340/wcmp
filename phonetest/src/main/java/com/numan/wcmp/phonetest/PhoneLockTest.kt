@@ -6,14 +6,13 @@ import androidx.test.uiautomator.By
 import com.numan.wcmp.phonetest.Phone.device
 import com.numan.wcmp.phonetest.Phone.fact
 import com.numan.wcmp.phonetest.Phone.find
-import com.numan.wcmp.phonetest.Phone.front
+import com.numan.wcmp.phonetest.Phone.isPhoneLockAllowed
 import com.numan.wcmp.phonetest.Phone.isPhoneLocked
 import com.numan.wcmp.phonetest.Phone.openTab
 import com.numan.wcmp.phonetest.Phone.screenOff
 import com.numan.wcmp.phonetest.Phone.scrollTo
 import com.numan.wcmp.phonetest.Phone.sees
 import com.numan.wcmp.phonetest.Phone.setUpWcmp
-import com.numan.wcmp.phonetest.Phone.shell
 import com.numan.wcmp.phonetest.Phone.tap
 import com.numan.wcmp.phonetest.Phone.text
 import com.numan.wcmp.phonetest.Phone.textWith
@@ -42,7 +41,6 @@ class PhoneLockTest {
     @Before
     fun setUp() = setUpWcmp()
 
-    private val isAllowed: Boolean get() = "PhoneLockReceiver" in shell("dumpsys device_policy")
     private val photoScreen = text("That didn't unlock the phone")
     private val entry = text("Failed to unlock your phone")
 
@@ -62,17 +60,11 @@ class PhoneLockTest {
 
     @Test
     fun t1_theOwnerAllowsItOnAndroidsOwnPage() {
-        openTab("Settings")
-        scrollTo(text("Wrong tries")).click()
-        find(text("Wrong tries at your phone's lock"))
-        tap(text("Continue"))
-        waitUntil("Android's page for device admin apps", 15) { "DeviceAdminAdd" in front() }
-        SystemClock.sleep(1000)
-        Phone.picture("the-device-admin-page")
-        fact("Android's page says:\n" + Phone.screenText())
-        assertFalse("It was allowed before anyone agreed", isAllowed)
-        scrollTo(By.text(Pattern.compile("Activate this .*"))).click()
-        waitUntil("Android making WCMP a device admin app", 15) { isAllowed }
+        Phone.allowPhoneLock {
+            Phone.picture("the-device-admin-page")
+            fact("Android's page says:\n" + Phone.screenText())
+            assertFalse("It was allowed before anyone agreed", isPhoneLockAllowed)
+        }
     }
 
     @Test
@@ -162,7 +154,7 @@ class PhoneLockTest {
     fun t5_itCanBeSwitchedOffInWcmp() {
         openTab("Settings")
         scrollTo(text("Wrong tries")).click()
-        waitUntil("WCMP no longer being a device admin app", 10) { !isAllowed }
+        waitUntil("WCMP no longer being a device admin app", 10) { !isPhoneLockAllowed }
         lockPhone()
         repeat(2) { tryPinOnThePhone("9999") }
         assertFalse("It still takes photos", sees(photoScreen, 4))
