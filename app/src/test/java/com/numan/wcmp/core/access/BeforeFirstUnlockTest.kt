@@ -54,11 +54,14 @@ class BeforeFirstUnlockTest {
     fun startAgain() {
         // A restart ends the process. In a test these would stay from the one before
         ReflectionHelpers.setField(WcmpRepositoryProvider, "earlyPhoneLockLog", null)
-        ReflectionHelpers.setField(WcmpRepositoryProvider, "mayHaveEarlyTries", true)
+        // WCMP itself has only just started. On a slow computer it could still be looking for early tries when the
+        // phone is locked again below, and then it would never look for the ones of the test
+        runBlocking { WcmpRepositoryProvider.moveEarlyTries(context) }
         shadowOf(context).grantPermissions(Manifest.permission.CAMERA)
         shadowOf(context.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)
         waitUntil("the settings being noted") { before.photoAfter == 2 && before.takesPhotos }
         users.setUserUnlocked(false)
+        ReflectionHelpers.setField(WcmpRepositoryProvider, "mayHaveEarlyTries", true)
     }
 
     @After

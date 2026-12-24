@@ -33,12 +33,16 @@ import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowActivity
 import org.robolectric.shadows.ShadowBiometricManager
+import org.robolectric.shadows.ShadowKeyguardManager
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 
 /** When the phone is asked for a fingerprint, face or PIN, and what WCMP makes of its answers. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class, shadows = [AndroidWcmpAuthenticatorTest.Phone::class])
+@Config(
+    sdk = [35], application = Application::class,
+    shadows = [AndroidWcmpAuthenticatorTest.Phone::class, AndroidWcmpAuthenticatorTest.PhoneLock::class]
+)
 class AndroidWcmpAuthenticatorTest {
 
     /** Keeps each question, for a test to answer. */
@@ -67,6 +71,22 @@ class AndroidWcmpAuthenticatorTest {
         }
     }
 
+    /** The phone's own lock, which can come up at any moment. */
+    @Implements(KeyguardManager::class)
+    class PhoneLock : ShadowKeyguardManager() {
+        @Implementation
+        public override fun isKeyguardLocked(): Boolean {
+            val isLocked = super.isKeyguardLocked()
+            if (--looksUntilLocked == 0) setKeyguardLocked(true)
+            return isLocked
+        }
+
+        companion object {
+            /** It comes up right after someone looked this many times. */
+            var looksUntilLocked = 0
+        }
+    }
+
     private val questions = Phone.questions
 
     private val context = ApplicationProvider.getApplicationContext<Application>()
@@ -82,6 +102,7 @@ class AndroidWcmpAuthenticatorTest {
     fun openScreen() {
         questions.clear()
         Phone.onAsked = {}
+        PhoneLock.looksUntilLocked = 0
         phoneLock.setIsDeviceSecure(true)
         phoneLock.setKeyguardLocked(false)
         power.turnScreenOn(true)
@@ -229,6 +250,27 @@ class AndroidWcmpAuthenticatorTest {
         pass(100)
         assertEquals(2, questions.size)
         assertNull("Nobody gave up", result)
+    }
+
+    /**
+     * Found on a virtual phone, where the screen went off and on again within a second. The phone's own lock came up
+     * between two looks, and then nobody looked any more. The PIN for the phone went into our question.
+     */
+    @Test
+    fun `no question stays when the phone's own lock comes up just then`() {
+        for (looks in 1..5) {
+            openScreen()
+            PhoneLock.looksUntilLocked = looks
+            ask()
+            pass(1_000)
+            assertTrue("After $looks looks", questions.isEmpty() || Phone.isLastClosed)
+            val before = questions.size
+            phoneLock.setKeyguardLocked(false)
+            pass(1_000)
+            assertEquals("After $looks looks", before + 1, questions.size)
+            assertFalse("After $looks looks", Phone.isLastClosed)
+            closeQuestion()
+        }
     }
 
     @Test

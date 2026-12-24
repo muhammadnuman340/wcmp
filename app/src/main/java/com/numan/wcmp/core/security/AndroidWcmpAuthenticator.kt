@@ -59,9 +59,8 @@ class AndroidWcmpAuthenticator(
     private suspend fun askOnTop(): AuthenticationResult {
         var timesClosed = 0
         while (true) {
-            awaitInFront()
             // Should a phone seem to be put away each time the question opens, one has to stay in the end
-            val wasInUse = isPhoneInUse() && timesClosed < MAX_SELF_CLOSED
+            val wasInUse = awaitInFront() && timesClosed < MAX_SELF_CLOSED
             val askedAt = SystemClock.elapsedRealtime()
             val result = if (wasInUse) askWhileInUse() else ask()
             if (result != null && result != AuthenticationResult.CANCELLED) return result
@@ -165,8 +164,11 @@ class AndroidWcmpAuthenticator(
     /**
      * The phone may ignore the request, without telling us, unless this screen is in front. So nothing may
      * wait between this and asking.
+     *
+     * @return whether the phone is in use. If not, it doesn't seem to be, however long one waits. Looking once
+     * more would be wrong: its own lock can come up in between, and our question has to close again then.
      */
-    private suspend fun awaitInFront() {
+    private suspend fun awaitInFront(): Boolean {
         while (true) {
             activity.lifecycle.withResumed {}
             // While the phone turns off, or still has its own lock up, this screen can be in front for a
@@ -174,7 +176,8 @@ class AndroidWcmpAuthenticator(
             val isKnownInUse = comesTrue(LONGEST_LOCKED_MILLIS) { isPhoneInUse() || !isInFront() }
             // Being resumed comes first, and having the focus only once the phone is done switching
             comesTrue(LONGEST_FOCUS_MILLIS) { activity.hasWindowFocus() || !isInFront() }
-            if (isInFront() && (isPhoneInUse() || !isKnownInUse)) return
+            val isInUse = isPhoneInUse()
+            if (isInFront() && (isInUse || !isKnownInUse)) return isInUse
         }
     }
 
