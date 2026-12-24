@@ -17,6 +17,7 @@ Drafts that match the code on this branch. Read them before submitting.
 - Off by default. The user turns on "Wrong tries" in Settings, reads WCMP's own explanation first, and then agrees on Android's page.
 - The only policy asked for is `watch-login`: Android says that a wrong or right PIN, pattern or password was entered, never which one. WCMP can't lock the phone, erase it or change its password.
 - Why: to write down wrong tries at the phone's own lock, with a photo after as many as the user chooses, two unless they change it. The photo is taken by a screen that covers the lock for a moment and says "WCMP is taking a photo", never in secret.
+- This also works between a restart and the first unlock. Android wakes WCMP for it, and what WCMP notes then stays in the phone's encrypted storage until the unlock.
 - WCMP is removed as a device admin with the same switch. While it is on, Android asks to switch it off before uninstalling. The explanation says this.
 - Not used to stop anyone from uninstalling WCMP, and not described that way anywhere.
 
@@ -38,17 +39,15 @@ Drafts that match the code on this branch. Read them before submitting.
 - The app has no internet permission, so no data is collected by or shared with the developer.
 - Google defines collection as sending data off the device. Data handled only on the device does not need to be declared as collected.
 
-## Store text
+## Store text and pictures
 
-Short description (max 80 characters):
-
-> Lock your apps and see who tried to open them. Everything stays on your phone.
+In `STORE_LISTING.md`, with the answers for the App content page.
 
 Do not use words such as spy, surveillance, secret, silent or track in the listing, screenshots or title. Never suggest installing WCMP on another person's phone.
 
 ## Before you submit
 
-1. Enter https://web.numanxstudio.com/wcmp-privacy as the privacy policy in Play Console, once that page is live.
+1. Enter https://web.numanxstudio.com/wcmp-privacy as the privacy policy in Play Console, once that page has the text of `PRIVACY_POLICY.md`.
 2. Create a release keystore, back it up in two places and never commit it.
 3. Build the signed bundle: `gradlew bundleRelease` with KEYSTORE_PATH, KEYSTORE_PASSWORD, KEY_ALIAS and KEY_PASSWORD set.
 4. Run the manual checklist in `docs/WCMP_RELEASE_READINESS.md` on a real phone.

@@ -22,7 +22,7 @@
 ## 4. Security Summary
 - **Storage**: All evidence is AES-GCM encrypted and stored in `filesDir/evidence`.
 - **Key Management**: Keys are generated and stored inside the Android KeyStore. They are numbered, each photo says which one it needs, and a number that a saved photo needs is never given to a new key. A key store error stops the new photo from being saved, and never touches older ones.
-- **Photos**: Taken by the WCMP screen that is showing. There is no background camera service.
+- **Photos**: Taken by the WCMP screen that is showing. There is no background camera service. Until a photo is encrypted it is only in the folder `readable` in the cache, with the copies that the camera library makes. That folder is emptied after every photo and whenever WCMP starts.
 - **Gaps in protection**: Each time locked apps stop being locked is recorded, with cause, start and end. After a force stop WCMP can only say when it was last seen working. The phone being off is not counted.
 - **Errors**: Kept on the phone, at most 50, and shown in Settings when there are any.
 - **Order**: A failed try is saved first, with its own time. Its photo, or the reason there is none, is added after.
@@ -31,6 +31,7 @@
 - **Locked apps**: Only the app in front can be unlocked. One that is unlocked while something else is already on the screen asks the next time. Android 10 and 11 hold the lock screen back for up to five seconds after Home was pressed. Until it opens, WCMP covers the app itself, never over the phone's own lock screen. Without a lock screen after six seconds it goes to the home screen and notes that under Problems.
 - **Pause**: The owner can pause locking until the screen turns off, for 15 minutes or for an hour, behind WCMP's own lock. It ends by itself, by a clock that nobody can turn back, and when WCMP is stopped. Each pause is in Activity as a gap.
 - **Wrong tries at the phone's own lock**: Off until the owner makes WCMP a device admin app on Android's page. It asks for `watch-login` only. A single slip that is followed by an unlock within a minute isn't kept. After two wrong tries, or as many as the owner chooses, a screen that says so covers the lock for a moment and takes a photo.
+- **Before the first unlock after a restart**: Android still keeps WCMP's files locked then, and runs only the two parts marked `directBootAware`: the one that hears about wrong tries and the screen that takes the photo. What they note goes to a small database in device-protected storage, and the photo is encrypted as always. At the first unlock both move to the rest and nothing stays behind (`BeforeUnlock`, `EarlyTries`).
 - **Tamper Detection**: A photo that was changed or is missing is shown as unreadable, never as a partial picture. A photo whose key the phone does not give is reported as that, not as damaged.
 
 ## 5. Privacy Summary
@@ -44,9 +45,10 @@
 - **Search**: Works on the phone, over what Activity and Watch my phone already hold. A saved search keeps only what was filled in and when it was last opened.
 
 ## 6. Automated Test Results
-- **JVM Unit Tests**: 364 passed, on Android 15 and, where it behaves differently, on Android 10. They cover search and saved searches, wrong tries at the phone's own lock and after how many a photo is taken, weeks with more tries than usual, pausing, the offer to lock new apps, the question for the PIN and everything that can come between, the health check, encryption, the photo key when the key store fails, gaps in protection, notifications, the lock, its cover and the ways around it, Watch my phone, the database upgrade from version 6, the app list, the activity log, the real screens, and a picture of every screen.
+- **JVM Unit Tests**: 381 passed, on Android 15 and, where it behaves differently, on Android 10. They cover search and saved searches, wrong tries at the phone's own lock, also before the first unlock after a restart, and after how many a photo is taken, weeks with more tries than usual, pausing, the offer to lock new apps, the question for the PIN and everything that can come between, the health check, encryption, the photo key when the key store fails, gaps in protection, notifications, the lock, its cover and the ways around it, Watch my phone, the database upgrade from version 6, the app list, the activity log, the real screens, and a picture of every screen.
 
-- **Virtual phones**: `.github/workflows/virtual-phone.yml` installs the release build on Android 10, 14 and 16 and uses it like a person would: 60 checks on each. They cover first use, locking and unlocking with the PIN, wrong PINs, Back, Home, switching apps, the list of recent apps, the screen turning off or Home being pressed around the moment that the PIN is asked, photos, notifications, Watch my phone, locking Settings, the health check, search and saved searches, a week and a month as a report, pausing, wrong PINs on the phone's own lock with their photo, a new app and its notification, the charger, Android's Advanced Protection, turning the access off, a force stop, a restart and an update. See section 9. On 23 December 2026 all 60 passed on each of the three (run 51398555874).
+- **Virtual phones**: `.github/workflows/virtual-phone.yml` installs the release build on Android 10, 14 and 16 and uses it like a person would: 60 checks on each. They cover first use, locking and unlocking with the PIN, wrong PINs, Back, Home, switching apps, the list of recent apps, the screen turning off or Home being pressed around the moment that the PIN is asked, photos, notifications, Watch my phone, locking Settings, the health check, search and saved searches, a week and a month as a report, pausing, wrong PINs on the phone's own lock with their photo, a new app and its notification, the charger, Android's Advanced Protection, turning the access off, a force stop, a restart and an update. See section 9. On 23 December 2026 all 60 passed on each of the three (run 51398555874). Three more, for wrong PINs before and after the first unlock, are written and have not run there yet.
+- **Before the first unlock, tried by hand on 24 December 2026**: On a virtual Android 10 phone two wrong PINs right after a restart were noted, the photo was taken and encrypted, and after the unlock the entry opened with it. That phone ran without a real processor, so this build gave the camera more time than the real one. On Android 14 the tries were noted and arrived too, but the camera had not been allowed there, so a photo has not been seen yet.
 - **Not checked anywhere yet**: a fingerprint, a face, a pattern or a password on the phone's own lock, a real camera, a SIM card that is taken out, and Android 10 being switched off by a person. Its virtual phone can only have the plug pulled, and then no app hears that it goes off.
 
 ## 7. Build Results
@@ -57,7 +59,7 @@
 - The release signing configuration is bound to environment variables. Without them, `./gradlew assembleRelease` safely produces an unsigned `app-release-unsigned.apk`.
 
 ## 9. Hardware Verification Status
-- **Physical Device**: NOT VERIFIED
+- **Physical Device**: NOT VERIFIED. First report from one, on 24 December 2026: no photo of wrong tries after a restart. The cause was in WCMP and is fixed, see section 4.
 - **Virtual phones**: VERIFIED on Android 10, 14 and 16 (Google images, PIN only, simulated camera).
 - **What they cannot show**: a real fingerprint or face, a real camera, and phone makers' own battery saving. The tests also switch the Accessibility access on with a command, not through Android's own page. A SIM card can't be taken out of them.
 - **Seen on them**: The first photo can fail with "The camera took too long" while the phone is very busy. The entry is saved and says so.
@@ -69,7 +71,7 @@
 ## 10. Known Limitations
 - **Room Migrations**: Due to missing historical `.json` schema exports for versions 1, 2, 3, and 4, automated SQLite SQLite migration assertions using `MigrationTestHelper` cannot be fully executed.
 - **List of recent apps**: Android shows a small picture of each app's last screen there, also of a locked one. Seen on all three versions. Only the app itself can hide it, and some have a setting for that.
-- **Wrong tries at the phone's own lock**: Android reports PINs, patterns and passwords, not fingers or faces. It reports nothing before the first unlock after a restart. The photo needs Accessibility access to be on, because only then may WCMP open a screen by itself. Phone makers can still refuse it, and then the entry says so. An unlock by finger or face is only noted while the access is on.
+- **Wrong tries at the phone's own lock**: Android reports PINs, patterns and passwords, not fingers or faces. Phone makers can refuse the screen that takes the photo, and then the entry says so. An unlock by finger or face is only noted while the access is on.
 - **SIM card**: An eSIM that is switched off looks the same as a card that was taken out, and the report says both. Some phones say nothing about a card while airplane mode is on.
 - **Advanced Protection on Android 17**: Takes Accessibility access away from apps like this one, so App Lock can't work next to it. The health check says so. Read in Google's announcements, not tested, because the build still targets Android 16.
 - **Hardware Abstractions**: The camera, fingerprint and face readers, and battery saving by phone makers require physical device testing.
@@ -103,6 +105,7 @@ Automated tests cover the lock logic and draw every screen, but not real fingerp
 - [ ] Settings, Wrong tries: WCMP explains it first, then Android's page opens. After agreeing, the switch is on.
 - [ ] Enter one wrong PIN and then the right one: nothing in Activity.
 - [ ] Enter three wrong PINs: from the second one a screen says "That didn't unlock the phone", and the phone's lock comes back by itself. Activity has one entry with 3 tries, a photo and the time of the unlock after that.
+- [ ] Restart the phone and enter three wrong PINs before unlocking it for the first time: the same happens, and the entry is in Activity after the unlock.
 - [ ] The phone's emergency call can still be reached from its lock, right after the photo.
 - [ ] Try a wrong finger five times, then the PIN: the wrong fingers are not in Activity, as the explanation says.
 - [ ] Switch it off in Settings: wrong PINs are no longer noted, and WCMP can be uninstalled.
