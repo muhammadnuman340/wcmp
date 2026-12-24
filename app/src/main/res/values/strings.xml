@@ -237,7 +237,7 @@
     <string name="no_photo_not_allowed">No photo, because WCMP wasn\'t allowed to use the camera. You can allow it in Settings.</string>
     <string name="no_photo_screen_gone">No photo. The lock screen closed before the camera could take one.</string>
     <string name="no_photo_first_try">No photo. There were fewer wrong tries than you chose in Settings.</string>
-    <string name="no_photo_no_screen">No photo. Android didn\'t let WCMP open the screen that takes it.</string>
+    <string name="no_photo_no_screen">No photo. The phone didn\'t let WCMP open the screen that takes it. Some brands have a setting for that in WCMP\'s App info, often called Show on lock screen.</string>
     <string name="no_photo_camera_failed">No photo, because the camera didn\'t work. Another app may have been using it.</string>
     <string name="no_photo_not_saved">A photo was taken, but it couldn\'t be encrypted, so WCMP deleted it.</string>
     <string name="detail_app">App</string>

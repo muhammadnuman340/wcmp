@@ -121,7 +121,7 @@ class PhotoStore(
     /** Drops decrypted photos from memory. Called when WCMP locks. */
     fun forgetOpenPhotos() = cache.evictAll()
 
-    private fun file(photoId: String) = File(filesDir, "$DIRECTORY/evidence_$photoId.enc")
+    private fun file(photoId: String) = file(filesDir, photoId)
 
     private fun decode(bytes: ByteArray, maxSizePx: Int): Bitmap? {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -150,6 +150,10 @@ class PhotoStore(
     companion object {
         private const val DIRECTORY = "evidence"
 
+        fun folder(filesDir: File) = File(filesDir, DIRECTORY)
+
+        fun file(filesDir: File, photoId: String) = File(folder(filesDir), "evidence_$photoId.enc")
+
         /** Largest power of two that still leaves the longer side at least [maxSizePx]. */
         internal fun sampleSize(width: Int, height: Int, maxSizePx: Int): Int {
             var sample = 1
@@ -157,9 +161,16 @@ class PhotoStore(
             return sample
         }
 
-        /** Deletes readable photos left behind if the app was killed before it could encrypt them. */
-        fun deleteLeftovers(cacheDir: File) {
-            cacheDir.listFiles { file -> file.name.startsWith("intruder_") }
+        /** The only place where a photo is readable, for as long as it takes to encrypt it. */
+        fun readableFolder(cacheDir: File) = File(cacheDir, "readable")
+
+        /** Deletes readable photos left behind if the app was killed before it could encrypt them, [startedAt] or earlier. */
+        fun deleteLeftovers(cacheDir: File, startedAt: Long) {
+            val fromBefore = { file: File -> file.isFile && file.lastModified() <= startedAt }
+            readableFolder(cacheDir).listFiles(fromBefore)?.forEach { EvidenceCrypto.secureDelete(it) }
+            // Where they were up to test version 14: WCMP's own, and the camera library's copies
+            val old = listOf("intruder_", "CameraX")
+            cacheDir.listFiles { file -> fromBefore(file) && old.any { file.name.startsWith(it) } }
                 ?.forEach { EvidenceCrypto.secureDelete(it) }
             File(cacheDir, "controlled_viewing").deleteRecursively()
         }

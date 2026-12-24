@@ -2,14 +2,20 @@ package com.numan.wcmp.core.evidence
 
 import android.Manifest
 import android.app.Application
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
+import com.numan.wcmp.core.security.evidence.PhotoStore
 import com.numan.wcmp.domain.evidence.EvidenceCaptureRequest
 import com.numan.wcmp.domain.evidence.EvidenceCaptureResult
 import com.numan.wcmp.domain.evidence.EvidenceTrigger
 import com.numan.wcmp.domain.evidence.EvidenceType
 import com.numan.wcmp.domain.evidence.PhotoProblem
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,7 +47,31 @@ class FrontCameraTest {
         shadowOf(context).grantPermissions(Manifest.permission.CAMERA)
         assertEquals(PhotoProblem.SCREEN_GONE, camera.capture(request).photoProblem())
         assertFalse(CameraScreen.isTakingPhoto.value)
-        assertTrue(context.cacheDir.listFiles().orEmpty().none { it.name.startsWith("intruder_") })
+        assertEquals(emptyList<String>(), PhotoStore.readableFolder(context.cacheDir).list().orEmpty().toList())
+    }
+
+    /** The camera library makes copies of its own, and leaves them behind when something goes wrong. */
+    @Test
+    fun `no readable photo stays behind when the camera fails`() = runBlocking {
+        shadowOf(context).grantPermissions(Manifest.permission.CAMERA)
+        val screen = Robolectric.buildActivity(ComponentActivity::class.java)
+        CameraScreen.add(screen.get())
+        screen.create().start()
+        val folder = PhotoStore.readableFolder(context.cacheDir).apply { mkdirs() }
+        File(folder, "CameraX1.jpg").writeText("photo")
+        val temporaryFolder = System.getProperty("java.io.tmpdir")
+
+        // The camera needs the main thread, which is this one
+        val capture = async(Dispatchers.Default) { camera.capture(request) }
+        while (capture.isActive) {
+            shadowOf(Looper.getMainLooper()).idle()
+            delay(10)
+        }
+        assertEquals(PhotoProblem.CAMERA_FAILED, capture.await().photoProblem())
+        assertEquals(emptyList<String>(), folder.list().orEmpty().toList())
+        assertEquals("Everything else goes on using its own", temporaryFolder, System.getProperty("java.io.tmpdir"))
+        screen.stop()
+        Unit
     }
 
     @Test

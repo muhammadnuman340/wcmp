@@ -32,9 +32,9 @@ import com.numan.wcmp.core.evidence.AndroidCameraCaptureStrategy
 import com.numan.wcmp.core.evidence.CameraScreen
 import com.numan.wcmp.core.security.secureWindow
 import com.numan.wcmp.data.WcmpRepositoryProvider
-import com.numan.wcmp.ui.WcmpThemeFromSettings
 import com.numan.wcmp.ui.art.Backdrop
 import com.numan.wcmp.ui.art.Shield
+import com.numan.wcmp.ui.theme.WcmpTheme
 import com.numan.wcmp.ui.theme.balanced
 import com.numan.wcmp.ui.theme.wcmpColors
 import kotlinx.coroutines.launch
@@ -55,8 +55,9 @@ class PhoneLockPhotoActivity : ComponentActivity() {
         // Android brought it back after stopping WCMP. That photo is over
         if (eventId == null || savedInstanceState != null) return finish()
 
-        setContent { WcmpThemeFromSettings(alwaysDark = true) { PhoneLockPhotoScreen() } }
-        val photo = WcmpRepositoryProvider.getPhoneLockLog(this).takePhoto(eventId)
+        // Settings can't be read here, because this also opens before the first unlock after a restart
+        setContent { WcmpTheme(true) { PhoneLockPhotoScreen() } }
+        val photo = WcmpRepositoryProvider.phoneLockLogNow(this).takePhoto(eventId)
         lifecycleScope.launch {
             withTimeoutOrNull(AndroidCameraCaptureStrategy.LONGEST_WAIT_MILLIS) { photo.join() }
             finish()

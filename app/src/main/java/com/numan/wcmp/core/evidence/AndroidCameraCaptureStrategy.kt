@@ -10,6 +10,8 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import com.numan.wcmp.core.problems.Problems
+import com.numan.wcmp.core.security.evidence.EvidenceCrypto
+import com.numan.wcmp.core.security.evidence.PhotoStore
 import com.numan.wcmp.domain.evidence.EvidenceCaptureRequest
 import com.numan.wcmp.domain.evidence.EvidenceCaptureResult
 import com.numan.wcmp.domain.evidence.EvidenceCaptureStrategy
@@ -20,6 +22,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
@@ -39,16 +43,20 @@ class AndroidCameraCaptureStrategy(
         ) == PackageManager.PERMISSION_GRANTED
     }
 
-    override suspend fun capture(request: EvidenceCaptureRequest): EvidenceCaptureResult {
+    override suspend fun capture(request: EvidenceCaptureRequest): EvidenceCaptureResult = oneAtATime.withLock {
         if (!isCapabilityAvailable()) return EvidenceCaptureResult.CapabilityUnavailable
         val screen = CameraScreen.await(SCREEN_WAIT_MILLIS)
             ?: return EvidenceCaptureResult.Failure(PhotoProblem.SCREEN_GONE, "No WCMP screen is showing")
 
-        val file = File(context.cacheDir, "intruder_${UUID.randomUUID()}.jpg")
+        val folder = PhotoStore.readableFolder(context.cacheDir)
+        folder.mkdirs()
+        val file = File(folder, "${UUID.randomUUID()}.jpg")
         val error = try {
             val isDone = CameraScreen.whileTakingPhoto {
-                withTimeoutOrNull(MAX_PHOTO_MILLIS) {
-                    withContext(Dispatchers.Main) { takePhoto(screen, file) }
+                withTemporaryFilesIn(folder) {
+                    withTimeoutOrNull(MAX_PHOTO_MILLIS) {
+                        withContext(Dispatchers.Main) { takePhoto(screen, file) }
+                    }
                 }
             }
             when {
@@ -61,6 +69,9 @@ class AndroidCameraCaptureStrategy(
             throw e
         } catch (e: Exception) {
             Problems.describe(e)
+        } finally {
+            // The camera library's own copies. It doesn't delete them when something goes wrong
+            folder.listFiles { other -> other != file }?.forEach { EvidenceCrypto.secureDelete(it) }
         }
 
         if (error != null) {
@@ -78,6 +89,20 @@ class AndroidCameraCaptureStrategy(
                 fileSizeInBytes = file.length()
             )
         )
+    }
+
+    /**
+     * The camera library copies the photo once more to note which way up it is. Without this the copy goes to
+     * a folder that is still locked before the first unlock after a restart, and then there is no photo.
+     */
+    private inline fun <T> withTemporaryFilesIn(folder: File, block: () -> T): T {
+        val before = System.getProperty(TEMPORARY_FOLDER)
+        System.setProperty(TEMPORARY_FOLDER, folder.path)
+        try {
+            return block()
+        } finally {
+            if (before == null) System.clearProperty(TEMPORARY_FOLDER) else System.setProperty(TEMPORARY_FOLDER, before)
+        }
     }
 
     /** Must run on the main thread. Lets go of the camera however it ends. */
@@ -124,6 +149,9 @@ class AndroidCameraCaptureStrategy(
     }
 
     companion object {
+        private const val TEMPORARY_FOLDER = "java.io.tmpdir"
+        private val oneAtATime = Mutex()
+
         private const val SCREEN_WAIT_MILLIS = 1_000L
         private const val MAX_PHOTO_MILLIS = 4_000L
 

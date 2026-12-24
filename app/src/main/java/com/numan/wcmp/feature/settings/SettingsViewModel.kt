@@ -64,6 +64,8 @@ class SettingsViewModel(
     private val readCanNotify: () -> Boolean,
     private val readHearsPhoneLock: () -> Boolean?,
     private val stopPhoneLock: () -> Unit,
+    /** Deletes what was noted before the first unlock after a restart, if that is still waiting. */
+    private val deleteEarlyTries: suspend () -> Unit,
     private val readCanUseCamera: () -> Boolean
 ) : ViewModel() {
 
@@ -158,6 +160,7 @@ class SettingsViewModel(
         viewModelScope.launch {
             photoStore.deleteAll()
             security.deleteAllSecurityEvents()
+            deleteEarlyTries()
             watcher.deleteAll()
         }
     }
@@ -176,7 +179,8 @@ class SettingsViewModel(
                     readHearsPhoneLock = {
                         if (PhoneAccess.canHearPhoneLock(app)) PhoneAccess.hearsPhoneLock(app) else null
                     },
-                    stopPhoneLock = { PhoneAccess.stopHearingPhoneLock(app) }
+                    stopPhoneLock = { PhoneAccess.stopHearingPhoneLock(app) },
+                    deleteEarlyTries = { WcmpRepositoryProvider.deleteEarlyTries(app) }
                 ) { PhoneAccess.canUseCamera(app) }
             }
         }

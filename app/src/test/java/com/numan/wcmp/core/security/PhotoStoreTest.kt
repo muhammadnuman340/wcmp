@@ -167,10 +167,18 @@ class PhotoStoreTest {
 
     @Test
     fun `removes readable photos left by a crash and nothing else`() {
-        val left = folder.newFile("intruder_9.jpg").apply { writeText("photo") }
+        val readable = PhotoStore.readableFolder(folder.root).apply { mkdirs() }
+        val left = listOf(
+            File(readable, "9.jpg"), File(readable, "CameraX1.jpg"), File(readable, "temp2tmp"),
+            // From older versions
+            folder.newFile("intruder_9.jpg"), folder.newFile("CameraX3.jpg")
+        ).onEach { it.writeText("photo") }
         val other = folder.newFile("other.tmp").apply { writeText("keep") }
-        PhotoStore.deleteLeftovers(folder.root)
-        assertFalse(left.exists())
+        val startedAt = System.currentTimeMillis()
+        val new = File(readable, "10.jpg").apply { writeText("photo"); setLastModified(startedAt + 1_000) }
+        PhotoStore.deleteLeftovers(folder.root, startedAt)
+        assertEquals(emptyList<File>(), left.filter { it.exists() })
         assertTrue(other.exists())
+        assertTrue("One that is being taken right now", new.exists())
     }
 }

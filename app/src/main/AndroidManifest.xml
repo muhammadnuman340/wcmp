@@ -68,6 +68,7 @@
         <!-- Takes the photo of wrong tries at the phone's own lock. Shown over it, so it is always seen -->
         <activity
             android:name=".feature.phonelock.PhoneLockPhotoActivity"
+            android:directBootAware="true"
             android:exported="false"
             android:excludeFromRecents="true"
             android:taskAffinity="com.numan.wcmp.phonelock"
@@ -80,9 +81,11 @@
             android:name=".core.notifications.LockNewAppReceiver"
             android:exported="false" />
 
-        <!-- Does nothing until the owner switches it on, both in WCMP and on Android's own page -->
+        <!-- Does nothing until the owner switches it on, both in WCMP and on Android's own page.
+             directBootAware, or Android doesn't tell it about wrong PINs between a restart and the first unlock -->
         <receiver
             android:name=".core.access.PhoneLockReceiver"
+            android:directBootAware="true"
             android:exported="true"
             android:label="@string/app_name"
             android:description="@string/phone_lock_admin"

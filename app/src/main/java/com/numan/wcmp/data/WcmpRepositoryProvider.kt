@@ -11,7 +11,11 @@ import com.numan.wcmp.core.monitoring.AccessibilityForegroundMonitor
 import com.numan.wcmp.core.notifications.WcmpNotifications
 import com.numan.wcmp.core.problems.Problems
 import com.numan.wcmp.core.security.WcmpLock
+import com.numan.wcmp.core.security.evidence.DefaultEvidenceKeyManager
 import com.numan.wcmp.core.security.evidence.EncryptedEvidenceStorage
+import com.numan.wcmp.core.security.evidence.EvidenceCrypto
+import com.numan.wcmp.core.security.evidence.EvidenceEncryptionException
+import com.numan.wcmp.core.security.evidence.EvidenceKeyManager
 import com.numan.wcmp.core.security.evidence.PhotoStore
 import com.numan.wcmp.data.local.apps.DefaultInstalledAppDataSource
 import com.numan.wcmp.data.local.database.WcmpDatabaseProvider
@@ -38,16 +42,22 @@ import com.numan.wcmp.domain.security.SecuritySessionManager
 import com.numan.wcmp.domain.watch.PhoneEvent
 import com.numan.wcmp.domain.watch.PhoneWatcher
 import com.numan.wcmp.feature.phonelock.PhoneLockPhotoActivity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 object WcmpRepositoryProvider {
 
@@ -79,6 +89,19 @@ object WcmpRepositoryProvider {
 
     @Volatile
     private var phoneLockLog: PhoneLockLog? = null
+
+    @Volatile
+    private var earlyPhoneLockLog: PhoneLockLog? = null
+
+    /** Moving the early tries and writing one never happen at the same time. */
+    private val earlyTurn = Mutex()
+
+    /** Whether the storage from before the first unlock may still hold something. */
+    @Volatile
+    private var mayHaveEarlyTries = true
+
+    /** Photos that were being taken before this can't be any more. */
+    private val processStartedAt = System.currentTimeMillis()
 
     /** 0, the strictest, until the owner's choice has been read. */
     @Volatile
@@ -112,7 +135,8 @@ object WcmpRepositoryProvider {
                 )
                 val storage = EncryptedEvidenceStorage(
                     appContext.filesDir,
-                    getSecurityRepository(appContext)
+                    getSecurityRepository(appContext),
+                    onKeyUsed = { BeforeUnlock(appContext).newestKey = it }
                 )
                 val strategies = mapOf(
                     EvidenceType.FRONT_CAMERA_PHOTO to AndroidCameraCaptureStrategy(appContext)
@@ -217,8 +241,129 @@ object WcmpRepositoryProvider {
 
     /** Runs to its end even if whoever asked is gone by then. */
     fun inPhoneLockLog(context: Context, what: suspend PhoneLockLog.() -> Unit): Job {
-        val log = getPhoneLockLog(context)
-        return sharedSupervisorScope.launch { log.what() }
+        val appContext = context.applicationContext
+        return sharedSupervisorScope.launch {
+            val isEarly = earlyTurn.withLock {
+                val isEarly = !BeforeUnlock.isOver(appContext)
+                if (isEarly) {
+                    mayHaveEarlyTries = true
+                    getEarlyPhoneLockLog(appContext).what()
+                }
+                isEarly
+            }
+            if (isEarly) return@launch
+            // The tries before this one may be there
+            moveEarlyTries(appContext)
+            getPhoneLockLog(appContext).what()
+        }
+    }
+
+    /** The log that wrong tries go to right now. */
+    fun phoneLockLogNow(context: Context): PhoneLockLog =
+        if (BeforeUnlock.isOver(context)) getPhoneLockLog(context) else getEarlyPhoneLockLog(context)
+
+    /** Notes wrong tries between a restart and the first unlock, when the real database is still locked. */
+    private fun getEarlyPhoneLockLog(context: Context): PhoneLockLog {
+        val appContext = context.applicationContext
+        return earlyPhoneLockLog ?: synchronized(this) {
+            earlyPhoneLockLog ?: run {
+                val before = BeforeUnlock(appContext)
+                val isOff = flow { emit(false) }
+                val evidence = DefaultEvidenceCaptureCoordinator(
+                    EvidencePolicy(flow { emit(before.takesPhotos) }, isOff, isOff),
+                    mapOf(EvidenceType.FRONT_CAMERA_PHOTO to AndroidCameraCaptureStrategy(before.storage)),
+                    EncryptedEvidenceStorage(
+                        before.filesDir,
+                        getEarlyRepository(appContext),
+                        KeysBeforeUnlock(before),
+                        onKeyUsed = { before.newestKey = it }
+                    )
+                )
+                PhoneLockLog(
+                    events = WcmpDatabaseProvider.getEarlyDatabase(before.storage).securityEventDao(),
+                    evidence = evidence,
+                    photoAfter = { before.photoAfter },
+                    whyNoPhoto = {
+                        when {
+                            !before.takesPhotos -> PhotoProblem.SWITCHED_OFF
+                            !PhoneAccess.canUseCamera(appContext) -> PhotoProblem.NOT_ALLOWED
+                            else -> null
+                        }
+                    },
+                    openPhotoScreen = { PhoneLockPhotoActivity.open(appContext, it) },
+                    // The phone may have been unlocked while the photo was being taken
+                    onFailedTry = {
+                        mayHaveEarlyTries = true
+                        sharedSupervisorScope.launch { moveEarlyTries(appContext) }
+                    },
+                    scope = sharedSupervisorScope
+                ).also { earlyPhoneLockLog = it }
+            }
+        }
+    }
+
+    /** For writing entries before the first unlock. Its settings can't be read by then. */
+    fun getEarlyRepository(context: Context): SecurityRepository {
+        val storage = BeforeUnlock(context).storage
+        val database = WcmpDatabaseProvider.getEarlyDatabase(storage)
+        return DefaultSecurityRepository(
+            securityEventDao = database.securityEventDao(),
+            vaultEvidenceDao = database.vaultEvidenceDao(),
+            protectedAppDao = database.protectedAppDao(),
+            preferences = WcmpPreferences(context.applicationContext)
+        )
+    }
+
+    /** Brings over what was noted before the first unlock. Does nothing until then. */
+    suspend fun moveEarlyTries(context: Context) {
+        val appContext = context.applicationContext
+        if (!mayHaveEarlyTries || !BeforeUnlock.isOver(appContext)) return
+        val failed = earlyTurn.withLock {
+            if (!mayHaveEarlyTries) return
+            mayHaveEarlyTries = false
+            try {
+                earlyTries(appContext)?.moveAll(processStartedAt) ?: return
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // They are still there, so the next time can work
+                mayHaveEarlyTries = true
+                Problems.note("Bringing over tries from before the phone was unlocked", e)
+                return
+            }
+        }
+        if (failed > 0) tellAboutTry(appContext, appContext.getString(R.string.your_phone))
+    }
+
+    /** For when the owner deletes everything. */
+    suspend fun deleteEarlyTries(context: Context) =
+        earlyTurn.withLock { earlyTries(context.applicationContext)?.deleteAll() ?: Unit }
+
+    /** Null when nothing was ever noted before a first unlock. */
+    private fun earlyTries(appContext: Context): EarlyTries? {
+        val before = BeforeUnlock(appContext)
+        if (!WcmpDatabaseProvider.hasEarlyDatabase(before.storage)) return null
+        return EarlyTries(
+            WcmpDatabaseProvider.getEarlyDatabase(before.storage), before.filesDir,
+            WcmpDatabaseProvider.getDatabase(appContext), appContext.filesDir
+        )
+    }
+
+    /** Notes what has to be known before the first unlock after the next restart. Runs for as long as WCMP does. */
+    suspend fun prepareForRestart(context: Context) {
+        val appContext = context.applicationContext
+        val before = BeforeUnlock(appContext)
+        try {
+            before.newestKey = withContext(Dispatchers.IO) {
+                EvidenceCrypto.newestKeyNumber(PhotoStore.folder(appContext.filesDir))
+            }
+        } catch (e: EvidenceEncryptionException) {
+            // The number from before is most likely still right
+            Problems.note("Looking at the saved photos", e)
+        }
+        val security = getSecurityRepository(appContext)
+        combine(security.photoAfter, security.cameraEvidenceEnabled, ::Pair)
+            .collect { (photoAfter, takesPhotos) -> before.noteSettings(photoAfter, takesPhotos) }
     }
 
     private suspend fun tellAboutTry(context: Context, what: String?) {
@@ -344,4 +489,12 @@ object WcmpRepositoryProvider {
 
     /** Whether WCMP itself is unlocked. Lost when the process ends, so it always starts locked. */
     val wcmpLock = WcmpLock(now = SystemClock::elapsedRealtime)
+}
+
+/** The saved photos can't be looked at before the first unlock, so this goes by what was noted about them. */
+private class KeysBeforeUnlock(
+    private val before: BeforeUnlock,
+    private val keys: EvidenceKeyManager = DefaultEvidenceKeyManager()
+) : EvidenceKeyManager by keys {
+    override fun keyForNewPhoto(newestUsed: Int) = keys.keyForNewPhoto(maxOf(newestUsed, before.newestKey))
 }

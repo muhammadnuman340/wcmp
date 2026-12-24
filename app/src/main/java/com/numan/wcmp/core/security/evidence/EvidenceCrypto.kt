@@ -22,12 +22,16 @@ object EvidenceCrypto {
     const val MIN_ENCRYPTED_FILE_SIZE_BYTES = 1 + 1 + IV_LENGTH_BYTE + (TAG_LENGTH_BIT / 8) // 30 bytes
     const val FILE_EXTENSION = "enc"
 
-    /** Encrypts [plaintextFile] into [encryptedFile], which must be in the folder with the other photos. */
+    /**
+     * Encrypts [plaintextFile] into [encryptedFile], which must be in the folder with the other photos.
+     *
+     * @return the number of the key it was encrypted with.
+     */
     fun encryptFile(
         keyManager: EvidenceKeyManager,
         plaintextFile: File,
         encryptedFile: File
-    ) {
+    ): Int {
         val photoKey = keyManager.keyForNewPhoto(newestKeyNumber(encryptedFile.parentFile))
 
         val cipher = Cipher.getInstance(ALGORITHM)
@@ -60,6 +64,7 @@ object EvidenceCrypto {
         }
 
         secureDelete(plaintextFile)
+        return photoKey.number
     }
 
     /** The highest key number that a photo in [folder] needs, or 0 when there are no photos. */

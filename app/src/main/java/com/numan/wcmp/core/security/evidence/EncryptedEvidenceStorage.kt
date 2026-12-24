@@ -14,7 +14,9 @@ import java.io.File
 class EncryptedEvidenceStorage(
     private val filesDir: File,
     private val securityRepository: SecurityRepository,
-    private val keyManager: EvidenceKeyManager = DefaultEvidenceKeyManager()
+    private val keyManager: EvidenceKeyManager = DefaultEvidenceKeyManager(),
+    /** Told the number of the key that each new photo was encrypted with. */
+    private val onKeyUsed: (Int) -> Unit = {}
 ) : EvidenceStorage {
 
     override suspend fun saveEvidenceRecord(
@@ -38,11 +40,12 @@ class EncryptedEvidenceStorage(
                 encryptedFile.parentFile?.mkdirs()
 
                 try {
-                    EvidenceCrypto.encryptFile(
+                    val keyNumber = EvidenceCrypto.encryptFile(
                         keyManager = keyManager,
                         plaintextFile = plaintextFile,
                         encryptedFile = encryptedFile
                     )
+                    onKeyUsed(keyNumber)
 
                     isEncrypted = true
                     encryptionVersion = EvidenceEncryptionVersion.V2

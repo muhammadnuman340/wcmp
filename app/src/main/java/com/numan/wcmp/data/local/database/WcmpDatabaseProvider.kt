@@ -10,6 +10,11 @@ object WcmpDatabaseProvider {
     @Volatile
     private var INSTANCE: WcmpDatabase? = null
 
+    @Volatile
+    private var EARLY_INSTANCE: WcmpDatabase? = null
+
+    private const val EARLY_NAME = "wcmp_before_unlock"
+
     val MIGRATION_1_2 = object : Migration(1, 2) {
         override fun migrate(db: SupportSQLiteDatabase) {
             // Drop old table and recreate since we are changing primary key and schema
@@ -88,5 +93,18 @@ object WcmpDatabaseProvider {
             INSTANCE = instance
             instance
         }
+    }
+
+    /** @param storage the part of the storage that is open before the phone is unlocked for the first time. */
+    fun hasEarlyDatabase(storage: Context): Boolean =
+        EARLY_INSTANCE != null || storage.getDatabasePath(EARLY_NAME).exists()
+
+    /** Takes what has to be noted after a restart, while [getDatabase] can't be opened yet. */
+    fun getEarlyDatabase(storage: Context): WcmpDatabase = EARLY_INSTANCE ?: synchronized(this) {
+        EARLY_INSTANCE ?: Room.databaseBuilder(storage, WcmpDatabase::class.java, EARLY_NAME)
+            .addMigrations(*ALL_MIGRATIONS)
+            .fallbackToDestructiveMigrationOnDowngrade()
+            .build()
+            .also { EARLY_INSTANCE = it }
     }
 }

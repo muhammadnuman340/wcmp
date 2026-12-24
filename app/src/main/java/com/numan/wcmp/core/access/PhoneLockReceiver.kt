@@ -7,12 +7,15 @@ import android.content.Intent
 import android.os.Process
 import android.os.UserHandle
 import com.numan.wcmp.R
+import com.numan.wcmp.WcmpApplication
 import com.numan.wcmp.data.WcmpRepositoryProvider
 import com.numan.wcmp.domain.protection.PhoneLockLog
 
 /**
  * Hears from Android that a wrong PIN, pattern or password was entered, but not which one. Android only
  * tells a device admin app, and WCMP is one for as long as the owner has this switched on.
+ *
+ * Also runs after a restart, before the phone is unlocked for the first time. See BeforeUnlock.
  */
 class PhoneLockReceiver : DeviceAdminReceiver() {
 
@@ -32,6 +35,8 @@ class PhoneLockReceiver : DeviceAdminReceiver() {
 
     private fun write(context: Context, what: suspend PhoneLockLog.() -> Unit) {
         val pending: PendingResult? = goAsync()
+        // A wrong try after a restart may have woken WCMP before it could really start
+        (context.applicationContext as? WcmpApplication)?.startIfUnlocked()
         WcmpRepositoryProvider.inPhoneLockLog(context, what).invokeOnCompletion { pending?.finish() }
     }
 }
