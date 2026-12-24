@@ -1,5 +1,6 @@
 package com.numan.wcmp.domain.security
 
+import com.numan.wcmp.core.monitoring.AccessibilityForegroundMonitor
 import com.numan.wcmp.data.repository.ProtectedAppsRepository
 import com.numan.wcmp.data.repository.SecurityRepository
 import com.numan.wcmp.domain.evidence.EvidenceCaptureCoordinator
@@ -12,11 +13,14 @@ import com.numan.wcmp.domain.protection.DefaultAppLockPolicy
 import com.numan.wcmp.feature.protectedapps.model.ProtectedApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -28,17 +32,18 @@ import org.mockito.kotlin.doSuspendableAnswer
 import org.mockito.kotlin.mock
 
 /** The engine and the lock working together, along the routes someone could use to get around them. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class LockBypassTest {
 
-    private class Monitor : ForegroundMonitor {
+    private inner class Monitor : ForegroundMonitor {
         override val status = MutableStateFlow(ForegroundMonitorStatus.RUNNING)
         override val foregroundApp = MutableStateFlow<ForegroundApp?>(null)
         override val screenOff = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
         override fun start() = Unit
         override fun stop() = Unit
-        private var clock = 0L
-        fun open(packageName: String) {
-            foregroundApp.value = ForegroundApp(packageName, observedAt = ++clock)
+        private var count = 0L
+        fun open(packageName: String, seenAt: Long = clock) {
+            foregroundApp.value = ForegroundApp(packageName, observedAt = ++count, seenAt = seenAt)
         }
     }
 
@@ -52,8 +57,9 @@ class LockBypassTest {
     private var clock = 5_000L
 
     @Before
-    fun start() {
-        val scope = CoroutineScope(Dispatchers.Unconfined)
+    fun start() = startWith(monitor, CoroutineScope(Dispatchers.Unconfined))
+
+    private fun startWith(monitor: ForegroundMonitor, scope: CoroutineScope) {
         controller = AppLockController(
             policy = DefaultAppLockPolicy(),
             securityRepository = mock<SecurityRepository> { on { autoProtectionEnabled } doReturn flowOf(true) },
@@ -202,6 +208,64 @@ class LockBypassTest {
         clock += 400
         monitor.open("launcher")
         assertEquals("Now they did go there", null, controller.awaitedLock.value)
+    }
+
+    @Test
+    fun `what counts is when an app came in front, not when WCMP heard of it`() {
+        fun awaited() = controller.awaitedLock.value?.packageName
+        lockChat()
+        clock = 9_000
+        monitor.open("chat", seenAt = 5_000)
+        monitor.open("launcher", seenAt = 5_100)
+        assertEquals("The home screen spoke too late, and WCMP heard it later still", "chat", awaited())
+
+        monitor.open("chat", seenAt = 6_000)
+        monitor.open("launcher", seenAt = 7_000)
+        assertEquals("They did leave, and WCMP heard of both at once", null, awaited())
+    }
+
+    /**
+     * Found on a virtual phone with Android 10. The home screen spoke an instant after the app had opened from the
+     * list of recent apps, before WCMP had looked. WCMP only remembered the last one, so the app stayed open.
+     */
+    @Test
+    fun `an app that opens an instant before something else is locked too`() {
+        val phone = TestScope()
+        val elsewhere = mutableListOf<String>()
+        startWith(AccessibilityForegroundMonitor, phone)
+        AccessibilityForegroundMonitor.onServiceConnected()
+        try {
+            phone.backgroundScope.launch { controller.elsewhere.collect { elsewhere += it } }
+            lockChat()
+            phone.runCurrent()
+            AccessibilityForegroundMonitor.onForegroundPackageChanged("chat")
+            AccessibilityForegroundMonitor.onForegroundPackageChanged("launcher")
+            phone.runCurrent()
+            assertEquals(listOf("chat"), lockScreens)
+            assertEquals("Covered until its lock screen is there", "chat", controller.awaitedLock.value?.packageName)
+            assertEquals("Nobody has left it", emptyList<String>(), elsewhere)
+        } finally {
+            engine.stop()
+            AccessibilityForegroundMonitor.onServiceDisconnected()
+        }
+    }
+
+    /** Right after a restart, Android can tell about an app before WCMP has read that it should lock any. */
+    @Test
+    fun `an app that opened while WCMP was still starting is locked too`() {
+        AccessibilityForegroundMonitor.onServiceConnected()
+        AccessibilityForegroundMonitor.onForegroundPackageChanged("launcher")
+        AccessibilityForegroundMonitor.onForegroundPackageChanged("chat")
+        startWith(AccessibilityForegroundMonitor, CoroutineScope(Dispatchers.Unconfined))
+        try {
+            lockChat()
+            assertEquals(listOf("chat"), lockScreens)
+            engine.start()
+            assertEquals("Being asked to start twice changes nothing", listOf("chat"), lockScreens)
+        } finally {
+            engine.stop()
+            AccessibilityForegroundMonitor.onServiceDisconnected()
+        }
     }
 
     /** Android 10's own PIN screen doesn't say that someone pressed Home on it. */

@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.inputmethod.InputMethodManager
 import androidx.core.content.ContextCompat
@@ -109,7 +110,9 @@ class WcmpAccessibilityService : AccessibilityService() {
         val className = event.className?.toString()
         if (isIgnored(packageName, className)) return
 
-        AccessibilityForegroundMonitor.onForegroundPackageChanged(packageName, className)
+        // An event without a time would look like one from long ago
+        val seenAt = event.eventTime.takeIf { it > 0 } ?: SystemClock.uptimeMillis()
+        AccessibilityForegroundMonitor.onForegroundPackageChanged(packageName, seenAt)
     }
 
     private fun isIgnored(packageName: String, className: String?): Boolean {

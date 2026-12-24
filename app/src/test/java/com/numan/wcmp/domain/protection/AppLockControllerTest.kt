@@ -135,7 +135,7 @@ class AppLockControllerTest {
         controller.onAuthenticationCompleted("com.protected", AuthenticationResult.SUCCESS)
         assertEquals(AppLockState.UNLOCKED, controller.state.value)
         
-        controller.onProtectedAppsLeft(inFront = "launcher")
+        controller.onProtectedAppsLeft(ForegroundApp("launcher"))
         assertEquals(AppLockState.WAITING_FOR_PROTECTED_APP, controller.state.value)
         
         controller.onProtectedAppAccessed(ForegroundApp("com.protected"))

@@ -44,7 +44,7 @@ class AppLockController(
     /** Someone did not get in. Called once it is saved, with its photo if there is one. */
     private val onFailedTry: suspend (appName: String?) -> Unit = {},
     // Not the clock on the wall, which someone could turn back
-    private val now: () -> Long = { System.nanoTime() / 1_000_000 }
+    private val now: () -> Long = ForegroundApp::now
 ) {
     private val _state = MutableStateFlow(AppLockState.WAITING_FOR_PROTECTED_APP)
     val state: StateFlow<AppLockState> = _state.asStateFlow()
@@ -67,7 +67,7 @@ class AppLockController(
     /** Normally over in an instant, but Android can make the lock screen wait. */
     val awaitedLock: StateFlow<AwaitedLock?> = _awaitedLock.asStateFlow()
 
-    /** The last time that the app in [awaitedLock] was seen coming in front. */
+    /** When the app in [awaitedLock] last came in front. */
     @Volatile
     private var awaitedSince = 0L
 
@@ -86,9 +86,10 @@ class AppLockController(
 
     private val appLabels = ConcurrentHashMap<String, String>()
 
-    fun onProtectedAppAccessed(app: ForegroundApp) {
+    /** @return finishes when the app is covered, or was found to be open. */
+    fun onProtectedAppAccessed(app: ForegroundApp): Job {
         app.applicationName?.let { appLabels[app.packageName] = it }
-        coroutineScope.launch {
+        return coroutineScope.launch {
             sessionMutex.withLock {
                 val isAppLockEnabled = securityRepository.autoProtectionEnabled.first()
                 val decision = policy.requiresAuthentication(
@@ -106,7 +107,7 @@ class AppLockController(
                     AppLockDecision.RequireAuthentication -> {
                         _state.value = AppLockState.LOCK_REQUIRED
                         if (!isWcmpInFront) {
-                            awaitedSince = now()
+                            awaitedSince = app.seenAt
                             _awaitedLock.value = AwaitedLock(app.packageName, app.applicationName)
                         }
                         presenter.presentLockScreen(app.packageName, app.applicationName)
@@ -131,15 +132,17 @@ class AppLockController(
      *
      * @param inFront the app that is there now, or null when the screen turned off.
      */
-    fun onProtectedAppsLeft(inFront: String?) {
+    fun onProtectedAppsLeft(inFront: ForegroundApp?) {
         // An app that opens from the list of recent apps can be there before the home screen has said its last
-        // word. Nobody opens an app and leaves it this fast, so it is still the app that has to be covered
-        val isLate = inFront != null && _awaitedLock.value != null && now() - awaitedSince < FASTEST_LEAVING_MILLIS
+        // word. Nobody opens an app and leaves it this fast, so it is still the app that has to be covered.
+        // What counts is when Android said so. A busy phone can tell WCMP about both at once
+        val isLate = inFront != null && _awaitedLock.value != null &&
+            inFront.seenAt - awaitedSince < FASTEST_LEAVING_MILLIS
         if (isLate) return
         _awaitedLock.value = null
         if (inFront != null) {
-            _elsewhere.tryEmit(inFront)
-            if (_state.value == AppLockState.LOCK_REQUIRED) _leftWhileAsked.tryEmit(inFront)
+            _elsewhere.tryEmit(inFront.packageName)
+            if (_state.value == AppLockState.LOCK_REQUIRED) _leftWhileAsked.tryEmit(inFront.packageName)
         }
         for ((packageName, until) in unlockedUntil) {
             if (until != WHILE_OPEN) continue

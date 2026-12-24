@@ -757,8 +757,8 @@ class LockedAppFlowTest {
                 }
                 waitFor("Going back")
                 val controller = WcmpRepositoryProvider.getAppLockController(context)
-                controller.onProtectedAppsLeft(inFront = context.packageName)
-                if (wasElsewhere) controller.onProtectedAppsLeft(inFront = "launcher")
+                controller.onProtectedAppsLeft(ForegroundApp(context.packageName))
+                if (wasElsewhere) controller.onProtectedAppsLeft(ForegroundApp("launcher"))
                 shadowOf(Looper.getMainLooper()).idle()
                 // Paused, but never stopped
                 scenario.moveToState(Lifecycle.State.STARTED)
@@ -829,7 +829,7 @@ class LockedAppFlowTest {
                 this.className = className
             }
         )
-        fun inFront() = AccessibilityForegroundMonitor.foregroundApp.value?.packageName
+        fun inFront() = AccessibilityForegroundMonitor.inFront?.packageName
 
         try {
             AccessibilityForegroundMonitor.start()
@@ -958,10 +958,10 @@ class LockedAppFlowTest {
             openPinScreen(scenario, "Left is locked")
             val question = questionOf(scenario)
 
-            controller.onProtectedAppsLeft(inFront = "com.android.settings")
+            controller.onProtectedAppsLeft(ForegroundApp("com.android.settings"))
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals("The PIN screen itself, under a name of its own", 0, tries())
-            controller.onProtectedAppsLeft(inFront = "launcher")
+            controller.onProtectedAppsLeft(ForegroundApp("launcher"))
             waitForTries(1)
             assertTrue("The right PIN would still open the app", question.isActive)
 

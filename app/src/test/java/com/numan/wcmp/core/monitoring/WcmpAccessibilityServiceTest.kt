@@ -105,11 +105,11 @@ class WcmpAccessibilityServiceTest {
         try {
             open("com.home", "com.home.Main")
             open(application.packageName, LockCover.CLASS_NAME)
-            assertEquals("com.home", AccessibilityForegroundMonitor.foregroundApp.value?.packageName)
+            assertEquals("com.home", AccessibilityForegroundMonitor.inFront?.packageName)
             open(google, "android.widget.FrameLayout")
-            assertEquals("com.home", AccessibilityForegroundMonitor.foregroundApp.value?.packageName)
+            assertEquals("com.home", AccessibilityForegroundMonitor.inFront?.packageName)
             open(google, "$google.SearchActivity")
-            assertEquals(google, AccessibilityForegroundMonitor.foregroundApp.value?.packageName)
+            assertEquals(google, AccessibilityForegroundMonitor.inFront?.packageName)
         } finally {
             AccessibilityForegroundMonitor.onServiceDisconnected()
             AccessibilityForegroundMonitor.stop()

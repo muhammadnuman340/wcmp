@@ -8,7 +8,9 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 object AccessibilityForegroundMonitor : ForegroundMonitor {
@@ -17,8 +19,16 @@ object AccessibilityForegroundMonitor : ForegroundMonitor {
     private val _status = MutableStateFlow(ForegroundMonitorStatus.STOPPED)
     override val status: StateFlow<ForegroundMonitorStatus> = _status.asStateFlow()
 
-    private val _foregroundApp = MutableStateFlow<ForegroundApp?>(null)
-    override val foregroundApp: StateFlow<ForegroundApp?> = _foregroundApp.asStateFlow()
+    // Every app in turn. Whoever only knows the last one never hears of a locked app that the home screen
+    // spoke right after, and that app would stay open
+    private val _foregroundApp = MutableSharedFlow<ForegroundApp?>(
+        replay = 1,
+        extraBufferCapacity = 64,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+    override val foregroundApp: SharedFlow<ForegroundApp?> = _foregroundApp.asSharedFlow()
+
+    val inFront: ForegroundApp? get() = _foregroundApp.replayCache.lastOrNull()
 
     private val _screenOff = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     override val screenOff: Flow<Unit> = _screenOff
@@ -41,15 +51,18 @@ object AccessibilityForegroundMonitor : ForegroundMonitor {
 
     override fun start() {
         synchronized(lock) {
+            val isNew = !isRequestedToRun
             isRequestedToRun = true
             updateStatusLocked()
+            // An app can open while WCMP is still starting
+            if (isNew) lastShown?.let { _foregroundApp.tryEmit(ForegroundApp(it)) }
         }
     }
 
     override fun stop() {
         synchronized(lock) {
             isRequestedToRun = false
-            _foregroundApp.value = null
+            _foregroundApp.tryEmit(null)
             updateStatusLocked()
         }
     }
@@ -67,21 +80,19 @@ object AccessibilityForegroundMonitor : ForegroundMonitor {
             isServiceBound = false
             _isConnected.value = false
             lastShown = null
-            _foregroundApp.value = null
+            _foregroundApp.tryEmit(null)
             updateStatusLocked()
         }
     }
 
-    fun onForegroundPackageChanged(packageName: CharSequence?, className: String? = null) {
+    /** @param seenAt when Android said so. A busy phone can deliver that later. */
+    fun onForegroundPackageChanged(packageName: CharSequence?, seenAt: Long = ForegroundApp.now()) {
         val pkg = packageName?.toString()?.takeIf { it.isNotBlank() } ?: return
         synchronized(lock) {
             lastShown = pkg
             _events.tryEmit(PhoneEvent.AppShown(pkg, System.currentTimeMillis()))
             if (!isRequestedToRun || _status.value != ForegroundMonitorStatus.RUNNING) return
-            _foregroundApp.value = ForegroundApp(
-                packageName = pkg,
-                observedAt = System.currentTimeMillis()
-            )
+            _foregroundApp.tryEmit(ForegroundApp(pkg, seenAt = seenAt))
         }
     }
 
@@ -99,16 +110,14 @@ object AccessibilityForegroundMonitor : ForegroundMonitor {
             val time = System.currentTimeMillis()
             _events.tryEmit(PhoneEvent.PhoneUnlocked(time))
             lastShown?.let { _events.tryEmit(PhoneEvent.AppShown(it, time)) }
-            val last = _foregroundApp.value ?: return
-            _foregroundApp.value = last.copy(observedAt = System.currentTimeMillis())
+            checkAgain()
         }
     }
 
     /** Apps are locked again after a pause, and one of them may be open. */
     fun checkAgain() = synchronized(lock) {
-        val last = _foregroundApp.value ?: return
-        // Always another time, or nobody would notice
-        _foregroundApp.value = last.copy(observedAt = maxOf(System.currentTimeMillis(), last.observedAt + 1))
+        inFront?.let { _foregroundApp.tryEmit(ForegroundApp(it.packageName)) }
+        Unit
     }
 
     /** Something that has nothing to do with locking apps. Only Watch my phone and the offer to lock new apps listen. */

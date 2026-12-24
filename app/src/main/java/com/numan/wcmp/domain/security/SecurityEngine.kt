@@ -149,26 +149,26 @@ class SecurityEngine(
             if (lockState == AppLockState.LOCK_REQUIRED || lockState == AppLockState.AUTHENTICATING) {
                 return
             }
-            endActiveProtectedSession(app.packageName)
+            endActiveProtectedSession(app)
             return
         }
 
         val matchedApp = cachedProtectedApps.filterNotNull().first()[app.packageName]
         if (matchedApp == null) {
-            endActiveProtectedSession(app.packageName)
+            endActiveProtectedSession(app)
             return
         }
 
         if (currentProtectedSessionPackage == app.packageName) {
             // Someone can switch back to the app without unlocking it, so check again.
             // This does nothing when the app is already unlocked.
-            appLockController?.onProtectedAppAccessed(app.copy(applicationName = matchedApp.name))
+            coverIfLocked(app.copy(applicationName = matchedApp.name))
             return
         }
 
         // If transitioning directly from Protected App A to Protected App B, close Session A first
         if (currentProtectedSessionPackage != null && currentProtectedSessionPackage != app.packageName) {
-            endActiveProtectedSession(app.packageName)
+            endActiveProtectedSession(app)
         }
 
         currentProtectedSessionPackage = app.packageName
@@ -179,10 +179,15 @@ class SecurityEngine(
             protectedPackage = app.packageName
         )
         eventProcessor.processProtectedAppAccess(enrichedApp)
-        appLockController?.onProtectedAppAccessed(enrichedApp)
+        coverIfLocked(enrichedApp)
     }
 
-    private fun endActiveProtectedSession(inFront: String?) {
+    /** Waits until that is done. What comes in front next could undo it halfway. */
+    private suspend fun coverIfLocked(app: ForegroundApp) {
+        appLockController?.onProtectedAppAccessed(app)?.join()
+    }
+
+    private fun endActiveProtectedSession(inFront: ForegroundApp?) {
         appLockController?.onProtectedAppsLeft(inFront)
         if (currentProtectedSessionPackage != null) sessionManager?.endSession()
         currentProtectedSessionPackage = null
