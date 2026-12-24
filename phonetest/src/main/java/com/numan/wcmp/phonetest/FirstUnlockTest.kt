@@ -7,6 +7,7 @@ import com.numan.wcmp.phonetest.Phone.fact
 import com.numan.wcmp.phonetest.Phone.find
 import com.numan.wcmp.phonetest.Phone.isPhoneLocked
 import com.numan.wcmp.phonetest.Phone.openActivityTab
+import com.numan.wcmp.phonetest.Phone.photoScreenComes
 import com.numan.wcmp.phonetest.Phone.scrollTo
 import com.numan.wcmp.phonetest.Phone.sees
 import com.numan.wcmp.phonetest.Phone.setUpWcmp
@@ -14,6 +15,7 @@ import com.numan.wcmp.phonetest.Phone.shell
 import com.numan.wcmp.phonetest.Phone.tap
 import com.numan.wcmp.phonetest.Phone.text
 import com.numan.wcmp.phonetest.Phone.tryPinOnThePhone
+import com.numan.wcmp.phonetest.Phone.waitUntilPhotoScreenIsGone
 import com.numan.wcmp.phonetest.Phone.wakeAndUnlock
 import java.util.regex.Pattern
 import org.junit.Assert.assertEquals
@@ -62,25 +64,23 @@ class FirstUnlockTest {
     @Test
     fun later() {
         wakeAndUnlock()
-        openActivityTab()
-        SystemClock.sleep(1000)
-        val before = Phone.device.findObjects(entry).size
         Phone.screenOff()
         Phone.device.wakeUp()
         SystemClock.sleep(1000)
         assertTrue("The phone did not lock", isPhoneLocked)
         tryPinOnThePhone("9999")
-        tryPinOnThePhone("8888")
-        assertTrue("No photo of wrong PINs after a restart", sees(text("That didn't unlock the phone"), 8))
-        Phone.waitUntil("the phone's lock coming back", 12) { !sees(text("That didn't unlock the phone")) }
+        assertTrue("No photo of wrong PINs after a restart", photoScreenComes(8) { tryPinOnThePhone("8888") })
+        waitUntilPhotoScreenIsGone()
         wakeAndUnlock()
 
         openActivityTab()
         SystemClock.sleep(1000)
-        val entries = Phone.device.findObjects(entry)
-        assertEquals(before + 1, entries.size)
-        entries.minByOrNull { it.visibleBounds.top }!!.click()
+        Phone.device.findObjects(entry).minByOrNull { it.visibleBounds.top }!!.click()
         find(text("Wrong PIN, pattern or password"))
-        assertTrue("There is no photo", sees(photo, 5))
+        val hasPhoto = sees(photo, 5)
+        // The one from before the first unlock has three, so this is an entry of its own
+        scrollTo(text("Unlocked after that"))
+        find(By.text(Pattern.compile("2(, the last one at .*)?")))
+        assertTrue("There is no photo", hasPhoto)
     }
 }

@@ -18,6 +18,7 @@ class PhoneRule : TestWatcher() {
             .setOnAccessibilityEventListener {
                 if (it.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
                     Log.i("PhoneTest", "EVENT ${it.eventTime} ${it.packageName} ${it.className}")
+                    Phone.windows += it.className?.toString().orEmpty()
                 }
             }
         Phone.home()

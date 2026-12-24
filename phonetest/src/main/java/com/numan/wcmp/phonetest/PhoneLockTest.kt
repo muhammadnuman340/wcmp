@@ -9,6 +9,7 @@ import com.numan.wcmp.phonetest.Phone.find
 import com.numan.wcmp.phonetest.Phone.isPhoneLockAllowed
 import com.numan.wcmp.phonetest.Phone.isPhoneLocked
 import com.numan.wcmp.phonetest.Phone.openTab
+import com.numan.wcmp.phonetest.Phone.photoScreenComes
 import com.numan.wcmp.phonetest.Phone.screenOff
 import com.numan.wcmp.phonetest.Phone.scrollTo
 import com.numan.wcmp.phonetest.Phone.sees
@@ -18,6 +19,7 @@ import com.numan.wcmp.phonetest.Phone.text
 import com.numan.wcmp.phonetest.Phone.textWith
 import com.numan.wcmp.phonetest.Phone.tryPinOnThePhone
 import com.numan.wcmp.phonetest.Phone.waitUntil
+import com.numan.wcmp.phonetest.Phone.waitUntilPhotoScreenIsGone
 import com.numan.wcmp.phonetest.Phone.wakeAndUnlock
 import java.util.regex.Pattern
 import org.junit.Assert.assertEquals
@@ -41,7 +43,6 @@ class PhoneLockTest {
     @Before
     fun setUp() = setUpWcmp()
 
-    private val photoScreen = text("That didn't unlock the phone")
     private val entry = text("Failed to unlock your phone")
 
     private fun lockPhone() {
@@ -81,20 +82,18 @@ class PhoneLockTest {
     fun t3_wrongPinsLeaveOneEntryWithAPhoto() {
         val before = countEntries()
         lockPhone()
-        tryPinOnThePhone("9999")
-        assertFalse("The first wrong PIN is often the owner's", sees(photoScreen, 1))
-        tryPinOnThePhone("8888")
-        val saidSo = sees(photoScreen, 8)
+        assertFalse("The first wrong PIN is often the owner's", photoScreenComes(1) { tryPinOnThePhone("9999") })
+        val came = photoScreenComes(8) { tryPinOnThePhone("8888") }
         val since = SystemClock.elapsedRealtime()
-        if (saidSo) waitUntil("the phone's lock coming back", 12) { !sees(photoScreen) }
+        val saidSo = came && sees(text("That didn't unlock the phone"), 2)
+        waitUntilPhotoScreenIsGone()
         fact(
-            "WCMP said on the lock screen that it takes a photo: $saidSo, and gave the lock back after " +
-                "${SystemClock.elapsedRealtime() - since} ms"
+            "WCMP covered the lock for the photo: $came, the test could read why: $saidSo, and the lock was back " +
+                "after ${SystemClock.elapsedRealtime() - since} ms"
         )
         assertTrue("The photo screen opened the phone", isPhoneLocked)
         SystemClock.sleep(1000)
-        tryPinOnThePhone("7777")
-        assertFalse("It takes a photo for each wrong PIN", sees(photoScreen, 3))
+        assertFalse("It takes a photo for each wrong PIN", photoScreenComes(3) { tryPinOnThePhone("7777") })
         assertTrue("A wrong PIN opened the phone", isPhoneLocked)
         wakeAndUnlock()
 
@@ -106,7 +105,7 @@ class PhoneLockTest {
         scrollTo(text("Unlocked after that"))
         find(By.text(Pattern.compile("3(, the last one at .*)?")))
         assertTrue("There is no photo", hasPhoto)
-        assertTrue("WCMP didn't say that it took a photo", saidSo)
+        assertTrue("WCMP didn't say that it took a photo", came)
     }
 
     @Test
@@ -123,9 +122,8 @@ class PhoneLockTest {
         choose("1 wrong try")
         try {
             lockPhone()
-            tryPinOnThePhone("9999")
-            assertTrue("No photo of the first wrong PIN", sees(photoScreen, 8))
-            waitUntil("the phone's lock coming back", 12) { !sees(photoScreen) }
+            assertTrue("No photo of the first wrong PIN", photoScreenComes(8) { tryPinOnThePhone("9999") })
+            waitUntilPhotoScreenIsGone()
             assertTrue("The photo screen opened the phone", isPhoneLocked)
             wakeAndUnlock()
             assertEquals("It was not kept", before + 1, countEntries())
@@ -139,13 +137,15 @@ class PhoneLockTest {
     @Test
     fun t4_aWrongPinOnALockedAppIsNotCalledThePhonesLock() {
         val before = countEntries()
-        repeat(2) {
-            Phone.home()
-            Phone.openNotes()
-            Phone.waitForLock()
-            Phone.enterPin("9999")
+        val came = photoScreenComes(3) {
+            repeat(2) {
+                Phone.home()
+                Phone.openNotes()
+                Phone.waitForLock()
+                Phone.enterPin("9999")
+            }
         }
-        assertFalse("It covered the lock of an app", sees(photoScreen, 3))
+        assertFalse("It covered the lock of an app", came)
         Phone.home()
         assertEquals(before, countEntries())
     }
@@ -156,8 +156,7 @@ class PhoneLockTest {
         scrollTo(text("Wrong tries")).click()
         waitUntil("WCMP no longer being a device admin app", 10) { !isPhoneLockAllowed }
         lockPhone()
-        repeat(2) { tryPinOnThePhone("9999") }
-        assertFalse("It still takes photos", sees(photoScreen, 4))
+        assertFalse("It still takes photos", photoScreenComes(4) { repeat(2) { tryPinOnThePhone("9999") } })
         wakeAndUnlock()
     }
 }

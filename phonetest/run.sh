@@ -67,6 +67,8 @@ wrong_pins_before_unlock() {
   adb shell dumpsys user | grep -q RUNNING_LOCKED && early=yes
   for pin in 9999 8888 7777; do
     try=$((try + 1))
+    # After a photo the phone shows its lock screen again, without the keys
+    adb shell wm dismiss-keyguard; sleep 2
     # Where the keys are. A phone without them hears a keyboard
     local taps
     taps=$(python3 - "$OUT/keys.xml" "$pin" <<'PY'

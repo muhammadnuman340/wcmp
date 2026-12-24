@@ -19,6 +19,7 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.regex.Pattern
 
 /** The virtual phone, and what a person can do with it. */
@@ -29,6 +30,7 @@ object Phone {
     const val SETTINGS = "com.android.settings"
     private const val PICTURES = "/data/local/tmp/pictures"
     private const val ACCESS = "$WCMP/$WCMP.core.monitoring.WcmpAccessibilityService"
+    private const val PHOTO_SCREEN = "PhoneLockPhotoActivity"
 
     val device: UiDevice by lazy {
         // Without this, reading the screen switches every accessibility service off, WCMP's included
@@ -44,6 +46,9 @@ object Phone {
     fun fact(text: String) {
         Log.i("PhoneTest", "FACT Android ${Build.VERSION.RELEASE}: $text")
     }
+
+    /** Class names of the windows that came to the front, as Android announced them. */
+    val windows: MutableList<String> = CopyOnWriteArrayList()
 
     // What is on the screen
 
@@ -208,6 +213,24 @@ object Phone {
         }
         SystemClock.sleep(300)
     }
+
+    /**
+     * Whether WCMP's screen that takes the photo came up. It is only there for about a second, which a look at
+     * the screen can miss.
+     */
+    fun photoScreenComes(seconds: Int, after: () -> Unit): Boolean {
+        windows.clear()
+        after()
+        val end = SystemClock.elapsedRealtime() + seconds * 1000L
+        while (SystemClock.elapsedRealtime() < end) {
+            if (windows.any { it.endsWith(PHOTO_SCREEN) }) return true
+            SystemClock.sleep(50)
+        }
+        return false
+    }
+
+    fun waitUntilPhotoScreenIsGone() =
+        waitUntil("the phone's lock coming back", 12) { PHOTO_SCREEN !in shell("dumpsys activity activities") }
 
     // WCMP
 
